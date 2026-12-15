@@ -1,0 +1,87 @@
+import JarvisCore
+import SwiftUI
+
+struct PanelView: View {
+    @ObservedObject var model: Model
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if !model.missing.isEmpty {
+                HStack {
+                    Text("Needs permission: \(model.missing.joined(separator: ", "))").font(.caption)
+                    Spacer()
+                    Button("Grant") { Mac.requestPermissions() }.controlSize(.small)
+                }
+            }
+            if model.preview {
+                Text("Preview only: Jarvis says what it would do and changes nothing.").font(.caption).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        if model.lines.isEmpty { Text("Ask Jarvis to do something.").foregroundStyle(.secondary) }
+                        ForEach(model.lines) { row($0).id($0.id) }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .onChange(of: model.lines.last?.text) { if let id = model.lines.last?.id { proxy.scrollTo(id, anchor: .bottom) } }
+            }
+            if let p = model.pending { approval(p.request) }
+            if model.pending != nil, model.listening {
+                Text("Listening. Say “approved” or “no”.").font(.caption).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
+            } else if model.conversing {
+                Text(model.pending != nil ? "Waiting for your approval." : model.listening ? "Listening. Say “stop listening” to end."
+                     : model.busy ? "Working. I'll listen again after I reply." : "Replying…")
+                    .font(.caption).foregroundStyle(model.listening ? .red : .secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack {
+                TextField(model.listening ? "Listening…" : "What should I do?", text: $model.draft, axis: .vertical)
+                    .textFieldStyle(.plain).lineLimit(1...4).focused($focused).disabled(model.busy || model.listening).onSubmit(send)
+                Button { model.talk() } label: {
+                    Image(systemName: model.listening ? "mic.fill" : "mic").foregroundStyle(model.listening ? .red : .primary)
+                }
+                .buttonStyle(.plain).help("Talk (⌥⇧Space)").accessibilityLabel(model.listening ? "Send what I said" : "Talk")
+                if model.busy { Button("Stop", role: .destructive) { model.stop() } }
+            }
+            .padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        }
+        .padding(14).padding(.top, 18)
+        .frame(minWidth: 340, minHeight: 260)
+        .background(.regularMaterial)
+        .ignoresSafeArea()
+        .onAppear { focused = true }
+    }
+
+    private func send() {
+        let t = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, !model.busy else { return }
+        model.draft = ""
+        model.submit(t, false)
+    }
+
+    @ViewBuilder private func row(_ l: Model.Line) -> some View {
+        switch l.kind {
+        case .user: Text(l.text).fontWeight(.semibold).textSelection(.enabled)
+        case .jarvis: Text(l.text).textSelection(.enabled)
+        case .activity: Text(l.text).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(2)
+        case .error: Text(l.text).foregroundStyle(.red).textSelection(.enabled)
+        }
+    }
+
+    // No keyboard shortcuts here: approval must be a deliberate click or a clear spoken phrase.
+    private func approval(_ r: ApprovalRequest) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(r.title).fontWeight(.semibold)
+            ScrollView { Text(r.detail).font(.caption.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                .frame(maxHeight: 110)
+            HStack {
+                Button("Deny") { model.answer(.deny) }
+                Spacer()
+                if r.allowsSession { Button("Allow for session") { model.answer(.session) } }
+                Button("Allow once") { model.answer(.once) }.buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(10).background(.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+    }
+}

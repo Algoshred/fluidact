@@ -1,0 +1,344 @@
+import AppKit
+import ApplicationServices
+import ScreenCaptureKit
+
+private struct Key: Hashable {
+    let element: AXUIElement
+    static func == (a: Key, b: Key) -> Bool { CFEqual(a.element, b.element) }
+    func hash(into h: inout Hasher) { h.combine(CFHash(element)) }
+}
+
+struct Node {
+    var role = "", subrole = "", label = "", value = ""
+    var frame = CGRect.zero
+    var enabled = true, focused = false
+    var children: [AXUIElement] = []
+}
+
+/// Reads and controls apps. Calls are serialised by `Tools`.
+public final class Mac {
+    private var ids: [Key: Int] = [:]
+    private var elements: [Int: AXUIElement] = [:]
+    private var nextID = 1
+    private var shot: (frame: CGRect, scale: CGFloat, taken: Date, pid: pid_t?)?
+    private let source: CGEventSource? = {
+        let s = CGEventSource(stateID: .combinedSessionState)
+        s?.userData = StopKey.tag
+        return s
+    }()
+
+    public init() {}
+
+    public static var canControl: Bool { AXIsProcessTrusted() }
+    public static var canSee: Bool { CGPreflightScreenCaptureAccess() }
+    public static func requestPermissions() {
+        if !canControl {
+            AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
+        }
+        if !canSee { CGRequestScreenCaptureAccess() }
+    }
+
+    func requireControl() throws {
+        if !Mac.canControl {
+            throw JarvisError("Accessibility permission is missing. Ask the user to enable Jarvis in System Settings > Privacy & Security > Accessibility.")
+        }
+    }
+
+    func frontApp() throws -> NSRunningApplication {
+        guard let app = NSWorkspace.shared.frontmostApplication else { throw JarvisError("No app is in front") }
+        return app
+    }
+
+    // MARK: Accessibility
+
+    private static let attributes = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
+                                     kAXValueAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXEnabledAttribute,
+                                     kAXFocusedAttribute, kAXChildrenAttribute, kAXHelpAttribute, kAXPlaceholderValueAttribute]
+
+    func node(_ e: AXUIElement) -> Node? {
+        var raw: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(e, Mac.attributes as CFArray, AXCopyMultipleAttributeOptions(), &raw) == .success,
+              let v = raw as? [AnyObject], v.count == Mac.attributes.count else { return nil }
+        func str(_ i: Int) -> String { (v[i] as? String) ?? "" }
+        var n = Node()
+        n.role = str(0); n.subrole = str(1)
+        n.label = [str(2), str(3), str(11), str(10)].first { !$0.isEmpty } ?? ""
+        if n.subrole == (kAXSecureTextFieldSubrole as String) { n.value = "(hidden)" }
+        else if let s = v[4] as? String { n.value = s }
+        else if let num = v[4] as? NSNumber { n.value = num.stringValue }
+        var p = CGPoint.zero, s = CGSize.zero
+        if CFGetTypeID(v[5]) == AXValueGetTypeID() { AXValueGetValue(v[5] as! AXValue, .cgPoint, &p) }
+        if CFGetTypeID(v[6]) == AXValueGetTypeID() { AXValueGetValue(v[6] as! AXValue, .cgSize, &s) }
+        n.frame = CGRect(origin: p, size: s)
+        n.enabled = (v[7] as? Bool) ?? true
+        n.focused = (v[8] as? Bool) ?? false
+        n.children = (v[9] as? [AXUIElement]) ?? []
+        return n
+    }
+
+    private func attribute(_ e: AXUIElement, _ name: String) -> AXUIElement? {
+        var v: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(e, name as CFString, &v) == .success, let v,
+              CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }
+        return (v as! AXUIElement)
+    }
+
+    private func id(for e: AXUIElement) -> Int {
+        if let i = ids[Key(element: e)] { return i }
+        defer { nextID += 1 }
+        ids[Key(element: e)] = nextID
+        elements[nextID] = e
+        return nextID
+    }
+
+    private static let shown: Set<String> = [
+        "AXButton", "AXLink", "AXTextField", "AXTextArea", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton",
+        "AXComboBox", "AXSlider", "AXMenuItem", "AXTab", "AXStaticText", "AXHeading", "AXRow", "AXCell", "AXImage",
+        "AXDisclosureTriangle", "AXIncrementor", "AXSwitch", "AXSearchField", "AXSheet", "AXDialog", "AXWebArea",
+    ]
+
+    /// Text outline of the app's focused window. Element numbers stay stable between snapshots.
+    func snapshot(_ app: NSRunningApplication, limit: Int = 350) throws -> String {
+        try requireControl()
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 1)
+        // Chromium and Electron only build their tree when asked.
+        AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        guard let window = attribute(root, kAXFocusedWindowAttribute) ?? attribute(root, kAXMainWindowAttribute),
+              let top = node(window) else {
+            return "\(app.localizedName ?? "App") has no readable window. Take a screenshot instead."
+        }
+        var lines = ["App: \(app.localizedName ?? "?")  Window: \(top.label)"]
+        var visited = 0, seen = Set<Int>(), truncated = false
+        let deadline = Date().addingTimeInterval(2.5)
+
+        func visit(_ e: AXUIElement, _ depth: Int) {
+            visited += 1
+            if lines.count >= limit || visited > 4000 || Date() > deadline || depth > 60 { truncated = true; return }
+            guard let n = node(e) else { return }
+            if n.frame.width > 0, n.frame.height > 0, !n.frame.intersects(top.frame) { return }
+            let text = n.label.isEmpty ? n.value : n.label
+            let control = !["AXStaticText", "AXImage", "AXCell", "AXRow", "AXHeading"].contains(n.role)
+            if Mac.shown.contains(n.role), n.frame.width > 0, control || !text.isEmpty {
+                let i = id(for: e); seen.insert(i)
+                var line = "[\(i)] \(n.role.dropFirst(2)) \(Mac.quote(text))"
+                if !n.label.isEmpty, !n.value.isEmpty, n.value != n.label { line += " value=\(Mac.quote(n.value))" }
+                if !n.enabled { line += " disabled" }
+                if n.focused { line += " focused" }
+                lines.append(line)
+            }
+            if n.role == "AXButton" || n.role == "AXStaticText" { return }
+            for c in n.children { visit(c, depth + 1) }
+        }
+        for c in top.children { visit(c, 0) }
+        elements = elements.filter { seen.contains($0.key) }
+        ids = ids.filter { seen.contains($0.value) }
+        if truncated { lines.append("[list cut short; scroll or take a screenshot to see more]") }
+        if lines.count < 4 { lines.append("[few readable elements; a screenshot will show more]") }
+        return lines.joined(separator: "\n")
+    }
+
+    static func quote(_ s: String) -> String {
+        let flat = s.replacingOccurrences(of: "\n", with: " ")
+        return "\"" + (flat.count > 160 ? flat.prefix(160) + "…" : flat) + "\""
+    }
+
+    struct Target { let point: CGPoint; let label: String; let pid: pid_t; var isTextInput = false }
+    private static let textInputs: Set<String> = ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"]
+
+    /// Re-reads the target just before acting, so approval is based on what is there now.
+    func target(element: Int?, x: Double?, y: Double?) throws -> Target {
+        try requireControl()
+        if let element {
+            guard let e = elements[element], let n = node(e) else {
+                throw JarvisError("Element \(element) no longer exists. Call look again.")
+            }
+            guard n.enabled else { throw JarvisError("Element \(element) is disabled") }
+            let p = CGPoint(x: n.frame.midX, y: n.frame.midY)
+            let hit = hitTest(p)
+            var pid: pid_t = 0
+            AXUIElementGetPid(e, &pid)
+            if let hit, hit.pid != pid { throw JarvisError("Element \(element) is covered by another app's window") }
+            return Target(point: p, label: [n.label, n.value, hit?.label ?? ""].filter { !$0.isEmpty }.joined(separator: " "), pid: pid,
+                          isTextInput: Mac.textInputs.contains(n.role))
+        }
+        guard let x, let y else { throw JarvisError("Give an element number, or x and y from the last screenshot") }
+        guard let shot else { throw JarvisError("Take a screenshot before using x and y") }
+        guard Date().timeIntervalSince(shot.taken) < 60, shot.pid == NSWorkspace.shared.frontmostApplication?.processIdentifier
+        else { throw JarvisError("The last screenshot is out of date. Take a new one.") }
+        let p = CGPoint(x: shot.frame.minX + x / shot.scale, y: shot.frame.minY + y / shot.scale)
+        guard shot.frame.contains(p) else { throw JarvisError("That point is outside the screenshot") }
+        guard let hit = hitTest(p) else { throw JarvisError("Could not tell which app is at that point") }
+        return Target(point: p, label: hit.label, pid: hit.pid, isTextInput: hit.isTextInput)
+    }
+
+    private func hitTest(_ p: CGPoint) -> (label: String, pid: pid_t, isTextInput: Bool)? {
+        var e: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &e) == .success,
+              var current = e else { return nil }
+        var pid: pid_t = 0
+        AXUIElementGetPid(current, &pid)
+        var labels: [String] = [], isTextInput = false
+        // Text inside a button is often its own element, so include the enclosing control.
+        for _ in 0..<4 {
+            guard let n = node(current) else { break }
+            if ["AXWindow", "AXWebArea", "AXApplication"].contains(n.role) { break }
+            let isText = ["AXTextArea", "AXTextField"].contains(n.role)
+            isTextInput = isTextInput || isText
+            labels.append(n.label)
+            if !isText { labels.append(String(n.value.prefix(80))) }
+            if isText || ["AXButton", "AXLink", "AXMenuItem"].contains(n.role) { break }
+            guard let parent = attribute(current, kAXParentAttribute) else { break }
+            current = parent
+        }
+        return (labels.filter { !$0.isEmpty }.joined(separator: " "), pid, isTextInput)
+    }
+
+    func focus(_ app: NSRunningApplication) -> (isSearch: Bool, isText: Bool) {
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        guard let e = attribute(root, kAXFocusedUIElementAttribute), let n = node(e) else { return (false, false) }
+        let l = n.label.lowercased()
+        return (n.subrole == (kAXSearchFieldSubrole as String)
+                    || (n.role == "AXTextField" && (l.contains("address") || l.contains("search"))), Mac.textInputs.contains(n.role))
+    }
+
+    // MARK: Input
+
+    /// The user's own mouse and keyboard always win: wait until they pause.
+    func waitForUser() async throws {
+        for _ in 0..<100 {
+            let idle = [CGEventType.mouseMoved, .keyDown, .leftMouseDown, .leftMouseDragged, .scrollWheel]
+                .map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }.min() ?? 1
+            if idle > 0.6 { return }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        throw JarvisError("The user is using the mouse or keyboard, so the action was not performed")
+    }
+
+    /// Whether the user clicked, typed or scrolled after `date`. Plain mouse movement doesn't count.
+    func userActed(since date: Date) -> Bool {
+        let idle = [CGEventType.keyDown, .leftMouseDown, .rightMouseDown, .scrollWheel]
+            .map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }.min() ?? .infinity
+        return idle < Date().timeIntervalSince(date)
+    }
+
+    private func post(_ e: CGEvent?) { e?.post(tap: .cgSessionEventTap) }
+
+    func click(_ p: CGPoint, count: Int, right: Bool) {
+        let button: CGMouseButton = right ? .right : .left
+        post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: button))
+        usleep(20_000)
+        for i in 1...max(1, min(count, 3)) {
+            for type in right ? [CGEventType.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp] {
+                let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: p, mouseButton: button)
+                e?.setIntegerValueField(.mouseEventClickState, value: Int64(i))
+                post(e)
+                usleep(15_000)
+            }
+        }
+    }
+
+    func type(_ text: String, while ok: () -> Bool) throws {
+        var chunk: [UniChar] = []
+        func flush() {
+            guard !chunk.isEmpty else { return }
+            for down in [true, false] {
+                let e = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down)
+                e?.flags = []
+                e?.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
+                post(e)
+            }
+            chunk = []
+            usleep(8_000)
+        }
+        for ch in text {
+            guard ok() else { throw JarvisError("Stopped while typing") }
+            if ch.isNewline { flush(); try press("return"); continue }
+            let u = Array(String(ch).utf16)
+            if chunk.count + u.count > 16 { flush() }
+            chunk += u
+        }
+        flush()
+    }
+
+    static let codes: [String: CGKeyCode] = [
+        "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14,
+        "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "=": 24, "9": 25, "7": 26, "-": 27,
+        "8": 28, "0": 29, "]": 30, "o": 31, "u": 32, "[": 33, "i": 34, "p": 35, "return": 36, "enter": 36, "l": 37, "j": 38,
+        "'": 39, "k": 40, ";": 41, "\\": 42, ",": 43, "/": 44, "n": 45, "m": 46, ".": 47, "tab": 48, "space": 49, "`": 50,
+        "delete": 51, "backspace": 51, "escape": 53, "esc": 53, "forwarddelete": 117, "home": 115, "end": 119,
+        "pageup": 116, "pagedown": 121, "left": 123, "right": 124, "down": 125, "up": 126,
+    ]
+
+    static func parse(_ combo: String) throws -> (CGKeyCode, CGEventFlags) {
+        let parts = combo.lowercased().split(separator: "+").map(String.init)
+        guard let last = parts.last, let code = codes[last] else { throw JarvisError("Unknown key \(combo)") }
+        var flags: CGEventFlags = []
+        for m in parts.dropLast() {
+            switch m {
+            case "cmd": flags.insert(.maskCommand)
+            case "shift": flags.insert(.maskShift)
+            case "option": flags.insert(.maskAlternate)
+            case "ctrl": flags.insert(.maskControl)
+            default: throw JarvisError("Unknown modifier \(m); use cmd, shift, option or ctrl")
+            }
+        }
+        return (code, flags)
+    }
+
+    func press(_ combo: String) throws {
+        let (code, flags) = try Mac.parse(combo)
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
+            e?.flags = flags
+            post(e)
+            usleep(12_000)
+        }
+    }
+
+    func scroll(at p: CGPoint?, dx: Int32, dy: Int32) {
+        if let p { post(CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left)) }
+        post(CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0))
+    }
+
+    // MARK: Screenshot and apps
+
+    /// Captures the screen the mouse is on. Blocked apps are left out of the image entirely.
+    func screenshot(excluding blocked: (String?) -> Bool) async throws -> (Data, Int, Int) {
+        guard Mac.canSee else {
+            throw JarvisError("Screen Recording permission is missing. Ask the user to enable Jarvis in System Settings > Privacy & Security > Screen Recording.")
+        }
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        let mouse = CGEvent(source: nil)?.location ?? .zero
+        guard let display = content.displays.first(where: { $0.frame.contains(mouse) }) ?? content.displays.first
+        else { throw JarvisError("No display found") }
+        let hidden = content.applications.filter { blocked($0.bundleIdentifier) || $0.processID == getpid() }
+        let filter = SCContentFilter(display: display, excludingApplications: hidden, exceptingWindows: [])
+        let scale = min(1, 1440 / max(display.frame.width, display.frame.height))
+        let c = SCStreamConfiguration()
+        c.width = Int(display.frame.width * scale)
+        c.height = Int(display.frame.height * scale)
+        c.showsCursor = true
+        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: c)
+        guard let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.75])
+        else { throw JarvisError("Could not encode the screenshot") }
+        shot = (display.frame, scale, Date(), NSWorkspace.shared.frontmostApplication?.processIdentifier)
+        return (jpeg, image.width, image.height)
+    }
+
+    static func findApp(_ name: String) -> URL? {
+        let wanted = name.lowercased().replacingOccurrences(of: ".app", with: "")
+        let dirs = ["/Applications", "/System/Applications", "/System/Applications/Utilities", "/Applications/Utilities",
+                    NSHomeDirectory() + "/Applications", "/System/Library/CoreServices"]
+        var partial: URL?
+        for dir in dirs {
+            for item in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where item.hasSuffix(".app") {
+                let base = item.dropLast(4).lowercased()
+                let url = URL(fileURLWithPath: dir).appendingPathComponent(item)
+                if base == wanted { return url }
+                if partial == nil, base.contains(wanted), dir != "/System/Library/CoreServices" { partial = url }
+            }
+        }
+        return partial ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: name)
+    }
+}

@@ -1,0 +1,15 @@
+import AppKit
+import JarvisCore
+
+let arguments = CommandLine.arguments
+if arguments.count == 3, arguments[1] == "--mcp-bridge" { runBridge(arguments[2]) }
+if arguments.count == 3, arguments[1] == "--ask" { runInTerminal(arguments[2]) }
+if arguments.count == 3, arguments[1] == "--transcribe" { transcribeFile(arguments[2]) }
+
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    let delegate = AppDelegate()
+    app.delegate = delegate
+    app.setActivationPolicy(.accessory)
+    withExtendedLifetime(delegate) { app.run() }
+}
