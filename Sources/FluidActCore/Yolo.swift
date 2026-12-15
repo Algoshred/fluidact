@@ -256,7 +256,24 @@ extension Policy {
         let acts = Policy.riskyWords.union(Policy.sensitiveButtons)
         if Policy.words(url.path).contains(where: acts.contains) { return false }
         if url.query == nil, url.fragment == nil { return true }
-        return url.fragment == nil && url.absoluteString.count <= 300 && Policy.searchPages.contains(host + (url.path.isEmpty ? "/" : url.path))
+        if url.fragment == nil, url.absoluteString.count <= 300, Policy.searchPages.contains(host + (url.path.isEmpty ? "/" : url.path)) { return true }
+        // Pages that send you on to whatever address they are given.
+        let last = url.lastPathComponent.lowercased()
+        if ["url", "redirect", "redir", "out", "away", "goto", "l.php", "link", "click"].contains(last) || host.hasPrefix("l.") { return false }
+        // Sites keep searches and pages in the ? and # parts, as Gmail does. Those parts could also carry data away,
+        // so short, readable ones pass and anything that looks like a payload asks.
+        return url.absoluteString.count <= 400 && !Policy.looksLikeData((url.query ?? "") + "&" + (url.fragment ?? ""))
+    }
+
+    /// Another address, which makes the link a redirect, or something too long or random to be a search or a page name.
+    static func looksLikeData(_ part: String) -> Bool {
+        let text = (part.removingPercentEncoding ?? part).lowercased()
+        if text.contains("//") || text.contains("http") || text.contains("@") { return true }
+        let secrets: Set<String> = ["password", "passwd", "pwd", "token", "secret", "apikey", "api", "key", "session", "cookie", "auth", "otp", "ssn"]
+        if words(text).contains(where: secrets.contains) { return true }
+        // A long run of letters and digits mixed together is an encoded value, not a word.
+        let runs = text.split { !($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }
+        return runs.contains { $0.count >= 24 || ($0.count >= 16 && $0.contains(where: \.isNumber) && $0.contains(where: \.isLetter)) }
     }
 
     /// Coding agents use their own sandboxes, which know nothing of FluidAct's settings.
