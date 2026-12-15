@@ -42,6 +42,17 @@ Speech is recognised on this Mac; audio is not sent anywhere, but the recognised
 
 **Wake phrase.** The app offers this after you choose a name, or turn on **Listen for "Hey …"** in the menu. Say the phrase three times, so the app learns how it hears you. After that, "Hey Barnaby, open my notes" works in one breath, or say "Hey Barnaby" and wait for the sound. It is off by default. While it is on, the microphone stays open: only speech is recognised, on this Mac, and nothing is sent or kept unless the phrase is heard. It pauses while the screen is locked. Anyone nearby can say the phrase, and some Bluetooth headphones play lower-quality sound while their microphone is in use.
 
+**Whisper.** Apple's recogniser is the default. If it struggles with your accent, choose **Speech Recognition > Whisper** in the menu. FluidAct then downloads a Whisper model from huggingface.co (roughly 500 MB for the default, `small`) and shows its progress in the panel. Apple's recogniser is used until the model is ready. After that Whisper works offline, and your recordings stay in memory on this Mac. A few things differ:
+
+- Whisper works on the whole request, so words appear after you pause, not as you speak.
+- It goes by loudness to tell when you have finished. In a noisy room, press ⌥⇧Space to send. A request can last up to 2 minutes.
+- If Whisper fails or takes too long, Apple's recogniser gets the same recording and FluidAct tells you.
+- It expects the same language as Apple's recogniser. The wake phrase always uses Apple's.
+
+To use another model, set `whisperModel` in the settings file, such as `medium` (slower, more accurate), and restart FluidAct. Models are kept in `~/.fluidact/whisper`; delete that folder to free the space. `FluidAct --transcribe <audio file>` tries the chosen recogniser on a recording.
+
 You can answer an approval by saying "approved" or "I confirm", or "no". Outside a conversation, press ⌥⇧Space first. "Yes" alone is not enough, hard-to-undo actions still need a click, and a spoken approval covers that one action only. FluidAct cannot tell whose voice it hears. macOS may require Dictation to be on in System Settings > Keyboard.
 
 Settings are in `~/.fluidact/config.json`, and the action log is `~/.fluidact/audit.jsonl`.
+
+Whisper runs through [WhisperKit](https://github.com/argmaxinc/WhisperKit) (MIT), copied into `Vendor/WhisperKit`. It includes code from [swift-transformers](https://github.com/huggingface/swift-transformers) (Apache 2.0).

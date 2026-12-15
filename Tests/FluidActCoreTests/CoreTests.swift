@@ -250,6 +250,83 @@ final class CoreTests: XCTestCase {
         run(0.15, 1); XCTAssertEqual(events, [.began])
     }
 
+    func testRecognizerSetting() throws {
+        func decode(_ json: String) throws -> Config { try JSONDecoder().decode(Config.self, from: Data(json.utf8)) }
+        // A file from before the setting existed.
+        let old = try decode(#"{"assistantName": "Fia", "wakeWord": true, "blockedApps": ["com.example.bank"]}"#)
+        XCTAssertEqual(old.recognizer, .apple)
+        XCTAssertEqual(old.whisperModel, "small")
+        XCTAssertEqual(old.name, "Fia")
+        XCTAssertTrue(old.wakeWord)
+        XCTAssertEqual(old.blockedApps, ["com.example.bank"])
+        var c = try decode(#"{"recognizer": "whisper", "whisperModel": "medium"}"#)
+        XCTAssertEqual(c.recognizer, .whisper)
+        c = try JSONDecoder().decode(Config.self, from: JSONEncoder().encode(c))
+        XCTAssertEqual(c.recognizer, .whisper)
+        XCTAssertEqual(c.whisperModel, "medium")
+        XCTAssertThrowsError(try decode(#"{"recognizer": "siri"}"#)) { XCTAssertTrue($0.localizedDescription.contains("siri")) }
+    }
+
+    func testPauseDetector() {
+        /// Feeds sound until the detector decides, and returns that and the seconds it took.
+        func run(_ d: inout PauseDetector, _ parts: [(level: Float, seconds: Double)]) -> (PauseDetector.Outcome, Double) {
+            var time = 0.0
+            for p in parts {
+                for _ in 0..<Int((p.seconds / 0.05).rounded()) {
+                    time += 0.05
+                    let o = d.feed(level: p.level, seconds: 0.05)
+                    if o != .listening { return (o, time) }
+                }
+            }
+            return (.listening, time)
+        }
+        var d = PauseDetector()
+        var r = run(&d, [(0.001, 20)])
+        XCTAssertEqual(r.0, .silence); XCTAssertEqual(r.1, 8, accuracy: 0.11); XCTAssertFalse(d.mayHaveSpeech)
+
+        d = PauseDetector()   // pauses shorter than 1.4 seconds don't end it
+        r = run(&d, [(0.001, 2), (0.08, 1), (0.001, 1.2), (0.08, 1), (0.001, 5)])
+        XCTAssertEqual(r.0, .finished); XCTAssertEqual(r.1, 6.6, accuracy: 0.11)
+
+        d = PauseDetector()   // the sound that starts listening isn't speech
+        r = run(&d, [(0.1, 0.1), (0.001, 5), (0.08, 0.4), (0.001, 5)])
+        XCTAssertEqual(r.0, .finished); XCTAssertEqual(r.1, 6.9, accuracy: 0.11)
+
+        d = PauseDetector()   // longer than the gate's own 15 second limit, in words with short gaps
+        let words = Array(repeating: [(level: Float(0.08), seconds: 0.4), (level: Float(0.002), seconds: 0.1)], count: 90).flatMap { $0 }
+        r = run(&d, words + [(0.001, 5)])
+        XCTAssertEqual(r.0, .finished); XCTAssertEqual(r.1, 46.3, accuracy: 0.21)
+
+        d = PauseDetector()   // but not for ever
+        r = run(&d, Array(repeating: words, count: 4).flatMap { $0 })
+        XCTAssertEqual(r.0, .finished); XCTAssertEqual(r.1, 120, accuracy: 0.11)
+    }
+
+    func testTranscripts() {
+        XCTAssertEqual(cleanTranscript("  Open my notes. "), "Open my notes.")
+        XCTAssertEqual(cleanTranscript("Open notes (the app)"), "Open notes (the app)")
+        for t in ["", " ", "[BLANK_AUDIO]", "(wind blowing)", " [Music] (laughs).", "*sighs*", "♪ la la ♪"] { XCTAssertEqual(cleanTranscript(t), "", t) }
+        XCTAssertGreaterThan(transcriptionLimit(audioSeconds: 60), transcriptionLimit(audioSeconds: 2))
+    }
+
+    func testWhisperModelIsUsedOnlyWhenComplete() throws {
+        for bad in ["", "*", "../small", "a/b", ".hidden", "small\n"] { XCTAssertThrowsError(try WhisperStore(model: bad), bad) }
+        for good in ["small", "small.en", "large-v3-v20240930_626MB"] { XCTAssertNoThrow(try WhisperStore(model: good), good) }
+        let store = try WhisperStore(model: "small"), fm = FileManager.default
+        let folder = WhisperStore.base.appendingPathComponent("model"), tokenizer = WhisperStore.base.appendingPathComponent("tokenizer")
+        for part in ["MelSpectrogram", "AudioEncoder", "TextDecoder"] {
+            try fm.createDirectory(at: folder.appendingPathComponent("\(part).mlmodelc"), withIntermediateDirectories: true)
+        }
+        try fm.createDirectory(at: tokenizer, withIntermediateDirectories: true)
+        for file in ["tokenizer.json", "tokenizer_config.json"] { try Data("{}".utf8).write(to: tokenizer.appendingPathComponent(file)) }
+        XCTAssertNil(store.folder())   // all there, but never recorded as finished
+        try store.markReady(folder: folder, tokenizer: tokenizer)
+        XCTAssertEqual(store.folder()?.path, folder.path)
+        XCTAssertNil(try WhisperStore(model: "medium").folder())
+        try fm.removeItem(at: tokenizer.appendingPathComponent("tokenizer.json"))
+        XCTAssertNil(store.folder())
+    }
+
     func testSentencesAreSplitForSpeech() {
         var buffer = "Opened v1.2 of it. Now check"
         XCTAssertEqual(takeSentences(&buffer), "Opened v1.2 of it.")

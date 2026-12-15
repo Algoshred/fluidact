@@ -9,6 +9,10 @@ public struct Config: Codable {
     public var wakeAsked = false
     /// How recognition heard the user say the wake phrase, when that differs from the spelling.
     public var wakePhrases: [String] = []
+    /// What turns requests into text: "apple" or "whisper".
+    public var recognizer = Recognizer.apple
+    /// Which Whisper model to use. Names ending in ".en" know only English.
+    public var whisperModel = "small"
     /// Folders where commands and coding agents may run.
     public var projectRoots: [String] = ["~/personal/projects"]
     public var model: String = "opus"
@@ -26,6 +30,11 @@ public struct Config: Codable {
         wakeWord = try c.decodeIfPresent(Bool.self, forKey: .wakeWord) ?? d.wakeWord
         wakeAsked = try c.decodeIfPresent(Bool.self, forKey: .wakeAsked) ?? d.wakeAsked
         wakePhrases = try c.decodeIfPresent([String].self, forKey: .wakePhrases) ?? d.wakePhrases
+        if let name = try c.decodeIfPresent(String.self, forKey: .recognizer) {
+            guard let known = Recognizer(rawValue: name) else { throw FluidActError("recognizer in config.json must be “apple” or “whisper”, not “\(name)”") }
+            recognizer = known
+        }
+        whisperModel = try c.decodeIfPresent(String.self, forKey: .whisperModel) ?? d.whisperModel
         projectRoots = try c.decodeIfPresent([String].self, forKey: .projectRoots) ?? d.projectRoots
         model = try c.decodeIfPresent(String.self, forKey: .model) ?? d.model
         effort = try c.decodeIfPresent(String.self, forKey: .effort) ?? d.effort

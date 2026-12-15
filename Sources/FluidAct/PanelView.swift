@@ -17,6 +17,13 @@ struct PanelView: View {
             if model.preview {
                 Text("Preview only: \(model.name) says what it would do and changes nothing.").font(.caption).frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let status = model.whisperStatus {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(status).font(.caption).fixedSize(horizontal: false, vertical: true)
+                    if let done = model.whisperProgress { ProgressView(value: done) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if model.naming { NameCard(model: model) } else if model.offeringWake, model.training == nil { wakeCard }
             ScrollViewReader { proxy in
                 ScrollView {
@@ -36,7 +43,9 @@ struct PanelView: View {
                 .padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
             }
             if let p = model.pending { approval(p.request) }
-            if model.pending != nil, model.listening {
+            if model.listening, model.transcribing {
+                Text("Working out what you said…").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            } else if model.pending != nil, model.listening {
                 Text("Listening. Say “approved” or “no”.").font(.caption).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
             } else if model.conversing {
                 Text(model.pending != nil ? "Waiting for your approval." : model.listening ? "Listening. Say “stop listening” to end."
@@ -48,10 +57,11 @@ struct PanelView: View {
                 Text("Waiting for “Hey \(model.name)”").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack {
-                TextField(model.listening ? "Listening…" : "What should I do?", text: $model.draft, axis: .vertical)
+                TextField(model.listening ? model.transcribing ? "Transcribing…" : "Listening…" : "What should I do?", text: $model.draft, axis: .vertical)
                     .textFieldStyle(.plain).lineLimit(1...4).focused($focused).disabled(model.busy || model.listening).onSubmit(send)
                 Button { model.talk() } label: {
-                    Image(systemName: model.listening ? "mic.fill" : "mic").foregroundStyle(model.listening ? .red : .primary)
+                    Image(systemName: model.listening ? model.transcribing ? "waveform" : "mic.fill" : "mic")
+                        .foregroundStyle(model.listening && !model.transcribing ? .red : .primary)
                 }
                 .buttonStyle(.plain).help("Talk (⌥⇧Space)").accessibilityLabel(model.listening ? "Send what I said" : "Talk")
                 if model.busy { Button("Stop", role: .destructive) { model.stop() } }

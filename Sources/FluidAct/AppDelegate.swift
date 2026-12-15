@@ -44,6 +44,12 @@ final class Model: ObservableObject {
     var declineWake: () -> Void = {}
     var rename: (String) -> Void = { _ in }
     @Published var listening = false
+    /// Whisper is working on what was said. Only means something while `listening`.
+    @Published var transcribing = false
+    /// Why Whisper isn't in use yet, though it was chosen.
+    @Published var whisperStatus: String?
+    /// How much of the Whisper model has been downloaded, from 0 to 1.
+    @Published var whisperProgress: Double?
     /// Listen again after each spoken reply.
     @Published var conversing = false
     /// The request, and whether it was spoken.
@@ -103,6 +109,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var timer: Timer?
     private let listener = Listener()
     private let speaker = Speaker()
+    private let whisper = Whisper()
+    private var recognizerItems: [Recognizer: NSMenuItem] = [:]
+    /// Whisper was just chosen, so say when it is ready.
+    private var announceWhisper = false
     private let wake = WakeListener()
     private var wakeItem: NSMenuItem!
     private var wakeOn = false
@@ -132,6 +142,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Talk (⌥⇧Space)", action: #selector(talk), keyEquivalent: "").target = self
         wakeItem = menu.addItem(withTitle: "", action: #selector(toggleWake), keyEquivalent: "")
         wakeItem.target = self
+        let recognizers = NSMenu()
+        for (r, title) in [(Recognizer.apple, "Apple"), (.whisper, "Whisper")] {
+            let item = recognizers.addItem(withTitle: title, action: #selector(chooseRecognizer), keyEquivalent: "")
+            item.target = self; item.representedObject = r
+            recognizerItems[r] = item
+        }
+        menu.addItem(withTitle: "Speech Recognition", action: nil, keyEquivalent: "").submenu = recognizers
         menu.addItem(withTitle: "Stop Everything (Esc Esc)", action: #selector(stopAll), keyEquivalent: "").target = self
         model.preview = UserDefaults.standard.bool(forKey: "preview")
         let previewItem = menu.addItem(withTitle: "Preview Only", action: #selector(togglePreview), keyEquivalent: "")
@@ -219,6 +236,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.stop = { [weak self] in self?.stopAll() }
             model.talk = { [weak self] in self?.talk() }
             listener.onText = { [weak self] in self?.model.draft = $0 }
+            listener.whisper = whisper
+            listener.onTranscribing = { [weak self] in
+                guard let self else { return }
+                self.model.transcribing = true
+                self.status.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "\(self.model.name) is transcribing")
+            }
+            listener.onFallback = { [weak self] why in self?.model.add(.error, "Whisper couldn't transcribe that, so Apple's recogniser is trying. \(why)") }
+            whisper.onChange = { [weak self] in self?.showWhisper($0) }
+            use(config)
             listener.onEnd = { [weak self] text, error in
                 guard let self else { return }
                 self.model.listening = false
@@ -309,9 +335,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.waiting = false
         panel.orderFrontRegardless()
         model.draft = ""
-        model.listening = true
+        model.listening = true; model.transcribing = false
         showListening(true)
-        listener.start()
+        listener.start(appleOnly: model.training != nil)
     }
 
     private func showListening(_ on: Bool) {
@@ -327,6 +353,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.name = name; listener.name = name
         wakeItem.title = "Listen for “Hey \(name)”"
         wakeItem.state = wakeOn ? .on : .off
+    }
+
+    // MARK: Speech recognition
+
+    @objc private func chooseRecognizer(_ item: NSMenuItem) {
+        guard let r = item.representedObject as? Recognizer else { return }
+        do {
+            var config = try Config.load()
+            config.recognizer = r
+            try config.save()
+            announceWhisper = r == .whisper
+            use(config)
+            panel.orderFrontRegardless()   // shows the download
+        } catch { model.add(.error, "Could not save the setting: \(error.localizedDescription)") }
+    }
+
+    private func use(_ config: Config) {
+        for (r, item) in recognizerItems { item.state = r == config.recognizer ? .on : .off }
+        if config.recognizer == .whisper { whisper.start(model: config.whisperModel) } else { whisper.stop() }
+    }
+
+    private func showWhisper(_ state: Whisper.State) {
+        model.whisperStatus = nil; model.whisperProgress = nil
+        switch state {
+        case .off: break
+        case .downloading(let percent):
+            model.whisperStatus = "Downloading the Whisper model “\(whisper.model)”: \(percent)%. Apple's recogniser is used until it's ready."
+            model.whisperProgress = Double(percent) / 100
+        case .loading: model.whisperStatus = "Preparing Whisper, which takes longer the first time. Apple's recogniser is used until it's ready."
+        case .ready:
+            if announceWhisper { model.add(.activity, "Whisper is ready.") }
+            announceWhisper = false
+        case .failed(let why):
+            model.whisperStatus = "Whisper isn't available, so Apple's recogniser is used. Choose Whisper in the menu to try again."
+            model.add(.error, why)
+        }
     }
 
     // MARK: Wake phrase
