@@ -1,12 +1,14 @@
 import Foundation
 
 public struct Config: Codable {
+    /// What the user calls the assistant; nil until they choose.
+    public var assistantName: String?
     /// Folders where commands and coding agents may run.
     public var projectRoots: [String] = ["~/personal/projects"]
     public var model: String = "opus"
     public var effort: String = "low"
     public var codingAgent: String = "claude"
-    /// Extra bundle identifiers Jarvis must never read or control.
+    /// Extra bundle identifiers FluidAct must never read or control.
     public var blockedApps: [String] = []
 
     public init() {}
@@ -14,6 +16,7 @@ public struct Config: Codable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Config()
+        assistantName = try c.decodeIfPresent(String.self, forKey: .assistantName).flatMap(Config.cleanName)
         projectRoots = try c.decodeIfPresent([String].self, forKey: .projectRoots) ?? d.projectRoots
         model = try c.decodeIfPresent(String.self, forKey: .model) ?? d.model
         effort = try c.decodeIfPresent(String.self, forKey: .effort) ?? d.effort
@@ -22,9 +25,9 @@ public struct Config: Codable {
     }
 
     /// Settings, logs and the tool socket. Tests point this elsewhere.
-    public static var home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".jarvis")
+    public static var home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".fluidact")
 
-    /// Loads ~/.jarvis/config.json, creating it on first run. A malformed file is an
+    /// Loads ~/.fluidact/config.json, creating it on first run. A malformed file is an
     /// error: silently using defaults could drop the user's blocked apps.
     public static func load() throws -> Config {
         let fm = FileManager.default
@@ -34,15 +37,31 @@ public struct Config: Codable {
         if fm.fileExists(atPath: file.path) {
             return try JSONDecoder().decode(Config.self, from: Data(contentsOf: file))
         }
+        let config = Config()
+        try config.save()
+        return config
+    }
+
+    public func save() throws {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let config = Config()
-        try enc.encode(config).write(to: file)
-        return config
+        try enc.encode(self).write(to: Config.home.appendingPathComponent("config.json"), options: .atomic)
+    }
+
+    public static let defaultName = "Barnaby"
+    public var name: String { assistantName ?? Config.defaultName }
+
+    /// Keeps letters, digits, spaces, hyphens and apostrophes. The name goes into the planner's instructions,
+    /// so it must not be able to carry any of its own. Returns nil if nothing usable is left.
+    public static func cleanName(_ raw: String) -> String? {
+        let kept = raw.unicodeScalars.filter { $0.properties.isAlphabetic || $0.properties.generalCategory == .decimalNumber
+            || $0.properties.generalCategory == .nonspacingMark || $0.properties.generalCategory == .spacingMark || " -'’".unicodeScalars.contains($0) }
+        let name = String(String.UnicodeScalarView(kept)).split(separator: " ").prefix(3).joined(separator: " ")
+        return name.contains(where: \.isLetter) ? String(name.prefix(24)) : nil
     }
 }
 
-public struct JarvisError: LocalizedError {
+public struct FluidActError: LocalizedError {
     public let message: String
     public init(_ message: String) { self.message = message }
     public var errorDescription: String? { message }
@@ -60,7 +79,7 @@ public enum Env {
     /// Environment for child processes, without variables from an enclosing Claude Code session.
     public static func child() -> [String: String] {
         var env = ProcessInfo.processInfo.environment.filter {
-            !$0.key.hasPrefix("CLAUDE") && !$0.key.hasPrefix("JARVIS")
+            !$0.key.hasPrefix("CLAUDE") && !$0.key.hasPrefix("FLUIDACT")
         }
         env["PATH"] = path
         return env
@@ -71,6 +90,6 @@ public enum Env {
             let p = "\(dir)/\(binary)"
             if FileManager.default.isExecutableFile(atPath: p) { return p }
         }
-        throw JarvisError("\(binary) is not installed or not on PATH")
+        throw FluidActError("\(binary) is not installed or not on PATH")
     }
 }

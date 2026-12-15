@@ -14,8 +14,8 @@ public struct Policy {
     let blocked: Set<String>
 
     static let alwaysBlocked: Set<String> = [
-        // Jarvis itself: it must not be able to click its own Allow button.
-        "com.arun.jarvis",
+        // FluidAct itself: it must not be able to click its own Allow button.
+        "ai.fluidgrids.fluidact",
         // Secrets and system security.
         "com.apple.keychainaccess", "com.apple.passwords", "com.apple.systempreferences",
         "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
@@ -128,7 +128,7 @@ public struct Policy {
             return isTextInput ? .allow : .ask("Click something without a label in \(app)")
         }
         if !isTextInput, label.unicodeScalars.contains(where: { $0.properties.isAlphabetic && $0.value > 0x24F }) {
-            return .ask("Click “\(label.prefix(80))” in \(app), whose label Jarvis can't check")
+            return .ask("Click “\(label.prefix(80))” in \(app), whose label FluidAct can't check")
         }
         return .allow
     }
@@ -155,7 +155,7 @@ public struct Policy {
         let normal = (["cmd", "ctrl", "option", "shift"].filter(parts.dropLast().contains) + [key]).joined(separator: "+")
         if ["return", "enter"].contains(normal), focusIsSearch { return .allow }
         if ["return", "enter"].contains(key) { return .ask("Press \(combo) in \(app); this may submit or send") }
-        if normal == "cmd+v" { return .ask("Paste into \(app). Jarvis doesn't know what is on the clipboard") }
+        if normal == "cmd+v" { return .ask("Paste into \(app). FluidAct doesn't know what is on the clipboard") }
         let erasing = ["delete", "backspace", "forwarddelete"].contains(key)
         if erasing, !focusIsText || parts.count > 1 { return .askClick("Press \(combo) in \(app); this may delete something") }
         // Single characters type text only in a text field; elsewhere they can be shortcuts, such as e to archive in Gmail.

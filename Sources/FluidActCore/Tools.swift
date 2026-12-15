@@ -28,7 +28,7 @@ public final class Tools {
     private let sandbox: Sandbox
     /// Whether Esc Esc would be noticed. Without it, no input is sent.
     public var stopKeyReady: (() -> Bool)?
-    /// In preview, Jarvis reads the screen and says what it would do, but changes nothing.
+    /// In preview, FluidAct reads the screen and says what it would do, but changes nothing.
     public var previewOnly: Bool {
         get { lock.withLock { preview } }
         set { lock.withLock { preview = newValue } }
@@ -61,12 +61,12 @@ public final class Tools {
 
     /// Checks the whole list up front, so a malformed later step cannot leave the job half done.
     static func steps(_ a: JSON) throws -> [(name: String, args: JSON)] {
-        guard let raw = a["steps"] as? [JSON], !raw.isEmpty, raw.count <= maxSteps else { throw JarvisError("Give 1 to \(maxSteps) steps") }
+        guard let raw = a["steps"] as? [JSON], !raw.isEmpty, raw.count <= maxSteps else { throw FluidActError("Give 1 to \(maxSteps) steps") }
         return try raw.enumerated().map { i, step in
-            guard let name = step["action"] as? String, stepActions.contains(name) else { throw JarvisError("Step \(i + 1) has an unknown action") }
-            if name == "type_text", (step["text"] as? String ?? "").isEmpty { throw JarvisError("Step \(i + 1) needs text") }
+            guard let name = step["action"] as? String, stepActions.contains(name) else { throw FluidActError("Step \(i + 1) has an unknown action") }
+            if name == "type_text", (step["text"] as? String ?? "").isEmpty { throw FluidActError("Step \(i + 1) needs text") }
             if name == "press_key" { _ = try Mac.parse(step["key"] as? String ?? "") }
-            if name == "scroll", step["direction"] as? String == nil { throw JarvisError("Step \(i + 1) needs a direction") }
+            if name == "scroll", step["direction"] as? String == nil { throw FluidActError("Step \(i + 1) needs a direction") }
             return (name, step)
         }
     }
@@ -149,13 +149,13 @@ public final class Tools {
     }
 
     private func check(_ e: Int) throws {
-        if e != currentEpoch { throw JarvisError("Stopped by the user") }
+        if e != currentEpoch { throw FluidActError("Stopped by the user") }
     }
 
     private func gate(_ verdict: Verdict, key: String? = nil, detail: String, _ e: Int) async throws {
         switch verdict {
         case .allow: return
-        case .deny(let why): throw JarvisError("Not allowed: \(why)")
+        case .deny(let why): throw FluidActError("Not allowed: \(why)")
         case .ask(let title), .askClick(let title):
             var clickOnly = false
             if case .askClick = verdict { clickOnly = true }
@@ -164,7 +164,7 @@ public final class Tools {
             audit("approval", ["request": title], outcome: "\(decision)")
             if batchMark != nil { batchMark = Date() }
             try check(e)
-            if decision == .deny { throw JarvisError("The user declined this action. Do not try another way to do the same thing.") }
+            if decision == .deny { throw FluidActError("The user declined this action. Do not try another way to do the same thing.") }
             if !clickOnly, let key, decision == .session { lock.withLock { _ = approved.insert(key) } }
         }
     }
@@ -172,7 +172,7 @@ public final class Tools {
     private func usableFrontApp() throws -> NSRunningApplication {
         let app = try mac.frontApp()
         if policy.isBlocked(app: app.bundleIdentifier) || app.processIdentifier == getpid() {
-            throw JarvisError("\(app.localizedName ?? "This app") is blocked. Jarvis cannot read or control it.")
+            throw FluidActError("\(app.localizedName ?? "This app") is blocked. FluidAct cannot read or control it.")
         }
         return app
     }
@@ -190,13 +190,13 @@ public final class Tools {
         try await mac.waitForUser()
         try check(e)
         guard stopKeyReady?() == true else {
-            throw JarvisError("Nothing was sent, because pressing Esc twice wouldn't stop Jarvis right now. This happens while a password field is active. Ask the user to do this part.")
+            throw FluidActError("Nothing was sent, because pressing Esc twice wouldn't stop FluidAct right now. This happens while a password field is active. Ask the user to do this part.")
         }
         if let batchMark, mac.userActed(since: batchMark) {
-            throw JarvisError("The user started using the Mac, so the remaining steps were not run. Call look before continuing.")
+            throw FluidActError("The user started using the Mac, so the remaining steps were not run. Call look before continuing.")
         }
         if let pid, try usableFrontApp().processIdentifier != pid {
-            throw JarvisError("A different app came to the front, so nothing was sent. Call look.")
+            throw FluidActError("A different app came to the front, so nothing was sent. Call look.")
         }
     }
 
@@ -207,7 +207,7 @@ public final class Tools {
             let t = try mac.target(element: element, x: x, y: y)
             let owner = NSRunningApplication(processIdentifier: t.pid)
             if t.pid == getpid() || policy.isBlocked(app: owner?.bundleIdentifier) {
-                throw JarvisError("\(owner?.localizedName ?? "That app") is blocked")
+                throw FluidActError("\(owner?.localizedName ?? "That app") is blocked")
             }
             return t
         }
@@ -217,14 +217,14 @@ public final class Tools {
                                            consequential: a["consequential"] as? Bool ?? false, app: app), detail: first.label, e)
         try await ready(e)
         let now = try locate()
-        guard now.label == first.label, now.pid == first.pid else { throw JarvisError("The screen changed before the click. Call look again.") }
+        guard now.label == first.label, now.pid == first.pid else { throw FluidActError("The screen changed before the click. Call look again.") }
         mac.click(now.point, count: (a["count"] as? NSNumber)?.intValue ?? 1, right: a["right"] as? Bool ?? false)
     }
 
     /// Performs one screen action. Returns what was done and how long the app needs to react, in ms.
     private func act(_ name: String, _ a: JSON, _ e: Int) async throws -> (String, UInt64) {
         func string(_ k: String) throws -> String {
-            guard let s = a[k] as? String, !s.isEmpty else { throw JarvisError("Missing \(k)") }
+            guard let s = a[k] as? String, !s.isEmpty else { throw FluidActError("Missing \(k)") }
             return s
         }
         switch name {
@@ -271,7 +271,7 @@ public final class Tools {
             case "down": mac.scroll(at: at, dx: 0, dy: -amount)
             case "left": mac.scroll(at: at, dx: amount, dy: 0)
             case "right": mac.scroll(at: at, dx: -amount, dy: 0)
-            default: throw JarvisError("Unknown direction")
+            default: throw FluidActError("Unknown direction")
             }
             return ("Scrolled", 300)
 
@@ -279,13 +279,13 @@ public final class Tools {
             let s = max(0, min((a["seconds"] as? NSNumber)?.doubleValue ?? 1, 10))
             return ("Waited", UInt64(s * 1000))
 
-        default: throw JarvisError("Unknown action \(name)")
+        default: throw FluidActError("Unknown action \(name)")
         }
     }
 
     private func run(_ name: String, _ a: JSON, _ e: Int) async throws -> ToolResult {
         func string(_ k: String) throws -> String {
-            guard let s = a[k] as? String, !s.isEmpty else { throw JarvisError("Missing \(k)") }
+            guard let s = a[k] as? String, !s.isEmpty else { throw FluidActError("Missing \(k)") }
             return s
         }
         switch name {
@@ -299,8 +299,8 @@ public final class Tools {
 
         case "open_app":
             let wanted = try string("name")
-            guard let url = Mac.findApp(wanted) else { throw JarvisError("No app named \(wanted)") }
-            if policy.isBlocked(app: Bundle(url: url)?.bundleIdentifier) { throw JarvisError("\(wanted) is blocked") }
+            guard let url = Mac.findApp(wanted) else { throw FluidActError("No app named \(wanted)") }
+            if policy.isBlocked(app: Bundle(url: url)?.bundleIdentifier) { throw FluidActError("\(wanted) is blocked") }
             _ = try await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
             return try await settled(e, "Opened \(url.deletingPathExtension().lastPathComponent)", delay: 900)
 
@@ -308,7 +308,7 @@ public final class Tools {
             let (verdict, url) = policy.url(try string("url"))
             // "Allow for session" covers one site, not all links.
             try await gate(verdict, key: "url:\(url?.host ?? "")", detail: "Allowing for the session covers \(url?.host ?? "this site")", e)
-            guard let url else { throw JarvisError("Bad link") }
+            guard let url else { throw FluidActError("Bad link") }
             _ = try await NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration())
             return try await settled(e, "Opened \(url.absoluteString)", delay: 1500)
 
@@ -327,7 +327,7 @@ public final class Tools {
                 do {
                     try check(e)
                     // Later steps were planned for this app; never carry them into another one.
-                    guard try usableFrontApp().processIdentifier == app.processIdentifier else { throw JarvisError("A different app came to the front") }
+                    guard try usableFrontApp().processIdentifier == app.processIdentifier else { throw FluidActError("A different app came to the front") }
                     let (text, delay) = try await act(step.name, step.args, e)
                     done.append("\(i + 1). \(text)")
                     if i < steps.count - 1 { try await Task.sleep(nanoseconds: (step.name == "wait" ? delay : min(delay, 120)) * 1_000_000) }
@@ -364,7 +364,7 @@ public final class Tools {
         case "start_coding_task":
             let project = Policy.resolve(try string("project")), prompt = try string("prompt")
             let agent = a["agent"] as? String ?? config.codingAgent
-            guard policy.isInsideRoots(project) else { throw JarvisError("\(project) is outside the allowed project folders") }
+            guard policy.isInsideRoots(project) else { throw FluidActError("\(project) is outside the allowed project folders") }
             try requireDirectory(project)
             let argv = try CodingJob.arguments(agent: agent, project: project, prompt: prompt)
             try await gate(.ask("Let \(agent) edit files in \(project)"), detail: prompt, e)
@@ -386,14 +386,14 @@ public final class Tools {
             if job.process.exitCode == nil { job.process.stop(); _ = await job.process.wait(3) }
             return .text(job.summary)
 
-        default: throw JarvisError("Unknown tool \(name)")
+        default: throw FluidActError("Unknown tool \(name)")
         }
     }
 
     private func requireDirectory(_ path: String) throws {
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue
-        else { throw JarvisError("\(path) is not a folder") }
+        else { throw FluidActError("\(path) is not a folder") }
     }
 
     /// Starts and registers a process under the lock, so stopAll cannot miss one that is just starting.
@@ -401,7 +401,7 @@ public final class Tools {
         let dir = Config.home.appendingPathComponent("logs")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         return try lock.withLock {
-            guard e == epoch else { throw JarvisError("Stopped by the user") }
+            guard e == epoch else { throw FluidActError("Stopped by the user") }
             let p = try RunningProcess(argv, cwd: cwd, log: dir.appendingPathComponent(log))
             register(p)
             return p
@@ -409,7 +409,7 @@ public final class Tools {
     }
 
     private func job(_ a: JSON) throws -> CodingJob {
-        guard let id = (a["id"] as? NSNumber)?.intValue, let job = lock.withLock({ jobs[id] }) else { throw JarvisError("No such coding task") }
+        guard let id = (a["id"] as? NSNumber)?.intValue, let job = lock.withLock({ jobs[id] }) else { throw FluidActError("No such coding task") }
         return job
     }
 

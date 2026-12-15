@@ -1,5 +1,5 @@
 import AppKit
-import JarvisCore
+import FluidActCore
 
 let arguments = CommandLine.arguments
 if arguments.count == 3, arguments[1] == "--mcp-bridge" { runBridge(arguments[2]) }

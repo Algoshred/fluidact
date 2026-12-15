@@ -1,6 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
-import JarvisCore
+import FluidActCore
 import SwiftUI
 
 /// Floats above other apps without activating, so the app being controlled stays in front.
@@ -20,7 +20,7 @@ final class Panel: NSPanel {
 
 @MainActor
 final class Model: ObservableObject {
-    struct Line: Identifiable { enum Kind { case user, jarvis, activity, error }; let id = UUID(); let kind: Kind; var text: String }
+    struct Line: Identifiable { enum Kind { case user, assistant, activity, error }; let id = UUID(); let kind: Kind; var text: String }
     struct Pending { let id = UUID(); let request: ApprovalRequest; let reply: CheckedContinuation<Decision, Never> }
     @Published var lines: [Line] = []
     @Published var busy = false
@@ -28,6 +28,9 @@ final class Model: ObservableObject {
     @Published var pending: Pending?
     @Published var missing: [String] = []
     @Published var preview = false
+    @Published var name = Config.defaultName
+    @Published var naming = false
+    var rename: (String) -> Void = { _ in }
     @Published var listening = false
     /// Listen again after each spoken reply.
     @Published var conversing = false
@@ -37,7 +40,7 @@ final class Model: ObservableObject {
     var stop: () -> Void = {}
 
     func add(_ kind: Line.Kind, _ text: String) {
-        if kind == .jarvis, let last = lines.last, last.kind == .jarvis { lines[lines.count - 1].text += text }
+        if kind == .assistant, let last = lines.last, last.kind == .assistant { lines[lines.count - 1].text += text }
         else { lines.append(Line(kind: kind, text: text)) }
         if lines.count > 300 { lines.removeFirst(lines.count - 300) }
     }
@@ -95,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ n: Notification) {
         panel = Panel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 360),
                       styleMask: [.nonactivatingPanel, .titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        panel.title = "Jarvis"
+        panel.title = "FluidAct"
         panel.titlebarAppearsTransparent = true
         panel.level = .floating
         panel.hidesOnDeactivate = false
@@ -105,15 +108,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let s = NSScreen.main?.visibleFrame { panel.setFrameTopLeftPoint(NSPoint(x: s.maxX - 440, y: s.maxY - 20)) }
 
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        status.button?.image = NSImage(systemSymbolName: "sparkle", accessibilityDescription: "Jarvis")
+        status.button?.image = NSImage(systemSymbolName: "sparkle", accessibilityDescription: "FluidAct")
         let menu = NSMenu()
-        menu.addItem(withTitle: "Show Jarvis (⌥Space)", action: #selector(show), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Show FluidAct (⌥Space)", action: #selector(show), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Talk (⌥⇧Space)", action: #selector(talk), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Stop Everything (Esc Esc)", action: #selector(stopAll), keyEquivalent: "").target = self
         model.preview = UserDefaults.standard.bool(forKey: "preview")
         let previewItem = menu.addItem(withTitle: "Preview Only", action: #selector(togglePreview), keyEquivalent: "")
         previewItem.target = self
         previewItem.state = model.preview ? .on : .off
+        menu.addItem(withTitle: "Change Name…", action: #selector(changeName), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Grant Permissions…", action: #selector(permissions), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -134,6 +138,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startEngine() {
         do {
             let config = try Config.load()
+            setName(config.name)
+            model.naming = config.assistantName == nil
+            model.rename = { [weak self] in self?.rename($0) }
             let approver = PanelApprover(model: model)
             approver.show = { [weak self] in
                 self?.panel.orderFrontRegardless()
@@ -164,7 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     guard let self else { return }
                     switch event {
                     case .text(let t):
-                        self.model.add(.jarvis, t)
+                        self.model.add(.assistant, t)
                         self.speaker.stream(t)
                     case .finished(let error):
                         self.model.busy = false
@@ -198,7 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.approvalHeard = nil
                     self.handleApproval(id, text, error)
                 } else if let error { self.model.conversing = false; self.model.add(.error, error) }
-                else if text.isEmpty || endsConversation(text) {
+                else if text.isEmpty || endsConversation(text, name: self.model.name) {
                     self.model.conversing = false
                     self.model.add(.activity, "Stopped listening. Press ⌥⇧Space to talk again.")
                 } else { self.model.submit(text, true) }
@@ -226,7 +233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tools?.stopAll(); brain?.stop(); brain?.prepare()
     }
 
-    /// Starts listening, or sends what was said so far. Talking over Jarvis interrupts it but keeps coding tasks going.
+    /// Starts listening, or sends what was said so far. Talking over FluidAct interrupts it but keeps coding tasks going.
     @objc func talk() {
         if model.listening { listener.finish(); return }
         guard brain != nil else { return }
@@ -245,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         speaker.ask("\(p.request.title.prefix(140)). Check the panel, then say approved, or no.") { [weak self] in self?.hearApproval(after: p.id) }
     }
 
-    /// Opens the microphone for an answer, after a short gap so Jarvis doesn't hear its own question.
+    /// Opens the microphone for an answer, after a short gap so FluidAct doesn't hear its own question.
     private func hearApproval(after asked: UUID? = nil) {
         guard let id = asked ?? model.pending?.id else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
@@ -258,7 +265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func handleApproval(_ id: UUID, _ text: String, _ error: String?) {
         guard let p = model.pending, p.id == id, !p.request.clickOnly else { return }
         if let error { model.add(.error, error); return }
-        switch approvalAnswer(text) {
+        switch approvalAnswer(text, name: model.name) {
         case true?: model.add(.activity, "Approved by voice: “\(text)”"); model.answer(.once)
         case false?: model.add(.activity, "Declined by voice: “\(text)”"); model.answer(.deny)
         case nil:
@@ -282,10 +289,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showListening(_ on: Bool) {
         status.button?.image = NSImage(systemSymbolName: on ? "mic.fill" : "sparkle",
-                                       accessibilityDescription: on ? "Jarvis is listening" : "Jarvis")
+                                       accessibilityDescription: on ? "\(model.name) is listening" : "FluidAct")
         if on { NSSound(named: "Tink")?.play() }
     }
     @objc func permissions() { Mac.requestPermissions() }
+
+    @objc private func changeName() { model.naming = true; show() }
+
+    private func setName(_ name: String) { model.name = name; listener.name = name }
+
+    private func rename(_ name: String) {
+        guard !model.busy else { model.add(.error, "Wait for this request to finish, then change the name."); return }
+        do {
+            var config = try Config.load()   // keeps any edits made to the file since launch
+            config.assistantName = name
+            try config.save()
+            setName(name)
+            model.naming = false
+            brain?.update(config)
+            model.add(.activity, "You can call me \(name).")
+        } catch { model.add(.error, "Could not save the name: \(error.localizedDescription)") }
+    }
 
     @objc private func togglePreview(_ item: NSMenuItem) {
         model.preview.toggle()

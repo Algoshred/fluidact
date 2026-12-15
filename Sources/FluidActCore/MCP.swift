@@ -17,7 +17,7 @@ private func address(_ path: String) throws -> sockaddr_un {
     var a = sockaddr_un()
     a.sun_family = sa_family_t(AF_UNIX)
     let bytes = Array(path.utf8) + [0]
-    guard bytes.count <= MemoryLayout.size(ofValue: a.sun_path) else { throw JarvisError("Socket path is too long") }
+    guard bytes.count <= MemoryLayout.size(ofValue: a.sun_path) else { throw FluidActError("Socket path is too long") }
     withUnsafeMutableBytes(of: &a.sun_path) { $0.copyBytes(from: bytes) }
     return a
 }
@@ -29,7 +29,7 @@ private func withAddress<T>(_ path: String, _ f: (UnsafePointer<sockaddr>, sockl
     }
 }
 
-/// Serves Jarvis's tools over MCP on a private Unix socket. The planner reaches it through `runBridge`.
+/// Serves FluidAct's tools over MCP on a private Unix socket. The planner reaches it through `runBridge`.
 public final class MCPServer {
     public let path: String
     public let token = UUID().uuidString + UUID().uuidString
@@ -45,7 +45,7 @@ public final class MCPServer {
         unlink(path)
         fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0, try withAddress(path, { bind(fd, $0, $1) }) == 0, chmod(path, 0o600) == 0, listen(fd, 4) == 0
-        else { throw JarvisError("Could not open the tool socket: \(String(cString: strerror(errno)))") }
+        else { throw FluidActError("Could not open the tool socket: \(String(cString: strerror(errno)))") }
         Thread.detachNewThread { [self] in
             while true {
                 let client = accept(fd, nil, nil)
@@ -101,7 +101,7 @@ public final class MCPServer {
         switch method {
         case "initialize":
             out["result"] = ["protocolVersion": params["protocolVersion"] ?? "2025-06-18", "capabilities": ["tools": JSON()],
-                             "serverInfo": ["name": "jarvis", "version": "0.1.0"]] as JSON
+                             "serverInfo": ["name": "fluidact", "version": "0.1.0"]] as JSON
         case "tools/list": out["result"] = ["tools": Tools.definitions]
         case "ping": out["result"] = JSON()
         default: out["error"] = ["code": -32601, "message": "Unknown method \(method)"] as JSON
@@ -110,11 +110,11 @@ public final class MCPServer {
     }
 }
 
-/// `Jarvis --mcp-bridge <socket>`: copies stdio to the running app.
+/// `FluidAct --mcp-bridge <socket>`: copies stdio to the running app.
 public func runBridge(_ path: String) -> Never {
     signal(SIGPIPE, SIG_IGN)
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
-    guard fd >= 0, let token = ProcessInfo.processInfo.environment["JARVIS_TOKEN"],
+    guard fd >= 0, let token = ProcessInfo.processInfo.environment["FLUIDACT_TOKEN"],
           (try? withAddress(path, { connect(fd, $0, $1) })) == 0, writeAll(fd, Data((token + "\n").utf8)) else { exit(1) }
     func pump(_ from: Int32, _ to: Int32) {
         var buf = [UInt8](repeating: 0, count: 65536)

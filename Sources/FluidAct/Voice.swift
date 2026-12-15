@@ -1,27 +1,29 @@
 import AVFoundation
-import JarvisCore
+import FluidActCore
 import Speech
 
 private func makeRecognizer() throws -> SFSpeechRecognizer {
     guard let r = SFSpeechRecognizer() ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US")) else {
-        throw JarvisError("Speech recognition is not available for your language")
+        throw FluidActError("Speech recognition is not available for your language")
     }
     // Never fall back to a server: audio stays on this Mac.
     guard r.supportsOnDeviceRecognition else {
-        throw JarvisError("On-device speech recognition isn't installed for \(r.locale.identifier). Turn on Dictation in System Settings > Keyboard.")
+        throw FluidActError("On-device speech recognition isn't installed for \(r.locale.identifier). Turn on Dictation in System Settings > Keyboard.")
     }
     return r
 }
 
-private func configure(_ r: SFSpeechRecognitionRequest) {
+private func configure(_ r: SFSpeechRecognitionRequest, name: String) {
     r.requiresOnDeviceRecognition = true
     r.shouldReportPartialResults = true
     r.addsPunctuation = true
-    r.contextualStrings = ["Jarvis", "Codex", "Claude", "Claude Code"]
+    r.contextualStrings = [name, "Hey \(name)", "Codex", "Claude", "Claude Code"]
 }
 
 /// Listens for one request and ends it when the speaker pauses. Main thread only.
 final class Listener {
+    /// The assistant's name, which speech recognition is told to expect.
+    var name = Config.defaultName
     var onText: (String) -> Void = { _ in }
     var onEnd: (_ text: String, _ error: String?) -> Void = { _, _ in }
 
@@ -44,7 +46,7 @@ final class Listener {
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.session == mine else { return }
                     guard speech == .authorized, mic else {
-                        self.end("", "Jarvis needs Microphone and Speech Recognition access in System Settings > Privacy & Security.")
+                        self.end("", "FluidAct needs Microphone and Speech Recognition access in System Settings > Privacy & Security.")
                         return
                     }
                     do { try self.begin(mine) } catch { self.end("", error.localizedDescription) }
@@ -55,9 +57,9 @@ final class Listener {
 
     private func begin(_ mine: Int) throws {
         let recognizer = try makeRecognizer(), request = SFSpeechAudioBufferRecognitionRequest(), engine = AVAudioEngine()
-        configure(request)
+        configure(request, name: name)
         let format = engine.inputNode.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else { throw JarvisError("No microphone found") }
+        guard format.sampleRate > 0, format.channelCount > 0 else { throw FluidActError("No microphone found") }
         engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in request.append(buffer) }
         self.recognizer = recognizer; self.request = request; self.engine = engine
         engine.prepare()
@@ -173,7 +175,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     }
 }
 
-/// `Jarvis --transcribe <audio file>`: checks speech recognition without a microphone.
+/// `FluidAct --transcribe <audio file>`: checks speech recognition without a microphone.
 func transcribeFile(_ path: String) -> Never {
     SFSpeechRecognizer.requestAuthorization { status in
         DispatchQueue.main.async {
@@ -181,7 +183,7 @@ func transcribeFile(_ path: String) -> Never {
             do {
                 let recognizer = try makeRecognizer()
                 let request = SFSpeechURLRecognitionRequest(url: URL(fileURLWithPath: path))
-                configure(request)
+                configure(request, name: try Config.load().name)
                 recognizer.recognitionTask(with: request) { result, error in
                     _ = recognizer
                     if let result, result.isFinal { print(result.bestTranscription.formattedString); exit(0) }

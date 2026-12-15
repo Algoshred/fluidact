@@ -40,12 +40,12 @@ public final class Mac {
 
     func requireControl() throws {
         if !Mac.canControl {
-            throw JarvisError("Accessibility permission is missing. Ask the user to enable Jarvis in System Settings > Privacy & Security > Accessibility.")
+            throw FluidActError("Accessibility permission is missing. Ask the user to enable FluidAct in System Settings > Privacy & Security > Accessibility.")
         }
     }
 
     func frontApp() throws -> NSRunningApplication {
-        guard let app = NSWorkspace.shared.frontmostApplication else { throw JarvisError("No app is in front") }
+        guard let app = NSWorkspace.shared.frontmostApplication else { throw FluidActError("No app is in front") }
         return app
     }
 
@@ -151,24 +151,24 @@ public final class Mac {
         try requireControl()
         if let element {
             guard let e = elements[element], let n = node(e) else {
-                throw JarvisError("Element \(element) no longer exists. Call look again.")
+                throw FluidActError("Element \(element) no longer exists. Call look again.")
             }
-            guard n.enabled else { throw JarvisError("Element \(element) is disabled") }
+            guard n.enabled else { throw FluidActError("Element \(element) is disabled") }
             let p = CGPoint(x: n.frame.midX, y: n.frame.midY)
             let hit = hitTest(p)
             var pid: pid_t = 0
             AXUIElementGetPid(e, &pid)
-            if let hit, hit.pid != pid { throw JarvisError("Element \(element) is covered by another app's window") }
+            if let hit, hit.pid != pid { throw FluidActError("Element \(element) is covered by another app's window") }
             return Target(point: p, label: [n.label, n.value, hit?.label ?? ""].filter { !$0.isEmpty }.joined(separator: " "), pid: pid,
                           isTextInput: Mac.textInputs.contains(n.role))
         }
-        guard let x, let y else { throw JarvisError("Give an element number, or x and y from the last screenshot") }
-        guard let shot else { throw JarvisError("Take a screenshot before using x and y") }
+        guard let x, let y else { throw FluidActError("Give an element number, or x and y from the last screenshot") }
+        guard let shot else { throw FluidActError("Take a screenshot before using x and y") }
         guard Date().timeIntervalSince(shot.taken) < 60, shot.pid == NSWorkspace.shared.frontmostApplication?.processIdentifier
-        else { throw JarvisError("The last screenshot is out of date. Take a new one.") }
+        else { throw FluidActError("The last screenshot is out of date. Take a new one.") }
         let p = CGPoint(x: shot.frame.minX + x / shot.scale, y: shot.frame.minY + y / shot.scale)
-        guard shot.frame.contains(p) else { throw JarvisError("That point is outside the screenshot") }
-        guard let hit = hitTest(p) else { throw JarvisError("Could not tell which app is at that point") }
+        guard shot.frame.contains(p) else { throw FluidActError("That point is outside the screenshot") }
+        guard let hit = hitTest(p) else { throw FluidActError("Could not tell which app is at that point") }
         return Target(point: p, label: hit.label, pid: hit.pid, isTextInput: hit.isTextInput)
     }
 
@@ -212,7 +212,7 @@ public final class Mac {
             if idle > 0.6 { return }
             try await Task.sleep(nanoseconds: 100_000_000)
         }
-        throw JarvisError("The user is using the mouse or keyboard, so the action was not performed")
+        throw FluidActError("The user is using the mouse or keyboard, so the action was not performed")
     }
 
     /// Whether the user clicked, typed or scrolled after `date`. Plain mouse movement doesn't count.
@@ -252,7 +252,7 @@ public final class Mac {
             usleep(8_000)
         }
         for ch in text {
-            guard ok() else { throw JarvisError("Stopped while typing") }
+            guard ok() else { throw FluidActError("Stopped while typing") }
             if ch.isNewline { flush(); try press("return"); continue }
             let u = Array(String(ch).utf16)
             if chunk.count + u.count > 16 { flush() }
@@ -272,7 +272,7 @@ public final class Mac {
 
     static func parse(_ combo: String) throws -> (CGKeyCode, CGEventFlags) {
         let parts = combo.lowercased().split(separator: "+").map(String.init)
-        guard let last = parts.last, let code = codes[last] else { throw JarvisError("Unknown key \(combo)") }
+        guard let last = parts.last, let code = codes[last] else { throw FluidActError("Unknown key \(combo)") }
         var flags: CGEventFlags = []
         for m in parts.dropLast() {
             switch m {
@@ -280,7 +280,7 @@ public final class Mac {
             case "shift": flags.insert(.maskShift)
             case "option": flags.insert(.maskAlternate)
             case "ctrl": flags.insert(.maskControl)
-            default: throw JarvisError("Unknown modifier \(m); use cmd, shift, option or ctrl")
+            default: throw FluidActError("Unknown modifier \(m); use cmd, shift, option or ctrl")
             }
         }
         return (code, flags)
@@ -306,12 +306,12 @@ public final class Mac {
     /// Captures the screen the mouse is on. Blocked apps are left out of the image entirely.
     func screenshot(excluding blocked: (String?) -> Bool) async throws -> (Data, Int, Int) {
         guard Mac.canSee else {
-            throw JarvisError("Screen Recording permission is missing. Ask the user to enable Jarvis in System Settings > Privacy & Security > Screen Recording.")
+            throw FluidActError("Screen Recording permission is missing. Ask the user to enable FluidAct in System Settings > Privacy & Security > Screen Recording.")
         }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let mouse = CGEvent(source: nil)?.location ?? .zero
         guard let display = content.displays.first(where: { $0.frame.contains(mouse) }) ?? content.displays.first
-        else { throw JarvisError("No display found") }
+        else { throw FluidActError("No display found") }
         let hidden = content.applications.filter { blocked($0.bundleIdentifier) || $0.processID == getpid() }
         let filter = SCContentFilter(display: display, excludingApplications: hidden, exceptingWindows: [])
         let scale = min(1, 1440 / max(display.frame.width, display.frame.height))
@@ -321,7 +321,7 @@ public final class Mac {
         c.showsCursor = true
         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: c)
         guard let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.75])
-        else { throw JarvisError("Could not encode the screenshot") }
+        else { throw FluidActError("Could not encode the screenshot") }
         shot = (display.frame, scale, Date(), NSWorkspace.shared.frontmostApplication?.processIdentifier)
         return (jpeg, image.width, image.height)
     }

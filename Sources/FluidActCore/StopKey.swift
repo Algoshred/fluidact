@@ -2,9 +2,9 @@ import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 
-/// Watches for Esc pressed twice. Jarvis refuses to send input unless this is working.
+/// Watches for Esc pressed twice. FluidAct refuses to send input unless this is working.
 public final class StopKey {
-    /// Marks events Jarvis sends, so its own Esc presses are not taken for the user's.
+    /// Marks events FluidAct sends, so its own Esc presses are not taken for the user's.
     static let tag: Int64 = 0x4A52565331
 
     private let onStop: () -> Void

@@ -1,5 +1,5 @@
 import Foundation
-import JarvisCore
+import FluidActCore
 
 /// Approves from the terminal. End of input counts as no.
 final class TerminalApprover: Approver {
@@ -11,7 +11,7 @@ final class TerminalApprover: Approver {
     func cancelPending() {}
 }
 
-/// `Jarvis --ask "..."`: one request without the panel, for testing.
+/// `FluidAct --ask "..."`: one request without the panel, for testing.
 func runInTerminal(_ text: String) -> Never {
     do {
         let config = try Config.load()

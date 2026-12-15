@@ -10,7 +10,7 @@ public final class RunningProcess {
     public init(_ argv: [String], cwd: String, log: URL) throws {
         self.log = log
         guard FileManager.default.createFile(atPath: log.path, contents: nil, attributes: [.posixPermissions: 0o600])
-        else { throw JarvisError("Could not create \(log.path)") }
+        else { throw FluidActError("Could not create \(log.path)") }
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
@@ -28,7 +28,7 @@ public final class RunningProcess {
         defer { args.forEach { free($0) }; env.forEach { free($0) } }
         var child: pid_t = 0
         let rc = posix_spawn(&child, argv[0], &actions, &attr, &args, &env)
-        guard rc == 0 else { throw JarvisError("Could not start \(argv[0]): \(String(cString: strerror(rc)))") }
+        guard rc == 0 else { throw FluidActError("Could not start \(argv[0]): \(String(cString: strerror(rc)))") }
         pid = child
         Thread.detachNewThread { [self] in
             var raw: Int32 = 0
@@ -83,7 +83,7 @@ public final class CodingJob {
             let settings = #"{"sandbox":{"enabled":true,"failIfUnavailable":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}"#
             return [try Env.find("claude"), "-p", "--permission-mode", "acceptEdits", "--settings", settings,
                     "--setting-sources", "project", "--strict-mcp-config", "--output-format", "text", "--", prompt]
-        default: throw JarvisError("Unknown coding agent \(agent); use claude or codex")
+        default: throw FluidActError("Unknown coding agent \(agent); use claude or codex")
         }
     }
 

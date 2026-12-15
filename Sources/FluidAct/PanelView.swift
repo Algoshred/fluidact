@@ -1,4 +1,4 @@
-import JarvisCore
+import FluidActCore
 import SwiftUI
 
 struct PanelView: View {
@@ -15,12 +15,13 @@ struct PanelView: View {
                 }
             }
             if model.preview {
-                Text("Preview only: Jarvis says what it would do and changes nothing.").font(.caption).frame(maxWidth: .infinity, alignment: .leading)
+                Text("Preview only: \(model.name) says what it would do and changes nothing.").font(.caption).frame(maxWidth: .infinity, alignment: .leading)
             }
+            if model.naming { NameCard(model: model) }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
-                        if model.lines.isEmpty { Text("Ask Jarvis to do something.").foregroundStyle(.secondary) }
+                        if model.lines.isEmpty { Text("Ask \(model.name) to do something.").foregroundStyle(.secondary) }
                         ForEach(model.lines) { row($0).id($0.id) }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -63,7 +64,7 @@ struct PanelView: View {
     @ViewBuilder private func row(_ l: Model.Line) -> some View {
         switch l.kind {
         case .user: Text(l.text).fontWeight(.semibold).textSelection(.enabled)
-        case .jarvis: Text(l.text).textSelection(.enabled)
+        case .assistant: Text(l.text).textSelection(.enabled)
         case .activity: Text(l.text).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(2)
         case .error: Text(l.text).foregroundStyle(.red).textSelection(.enabled)
         }
@@ -84,4 +85,26 @@ struct PanelView: View {
         }
         .padding(10).background(.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
     }
+}
+
+/// Asks what to call the assistant, on first launch and from the menu.
+private struct NameCard: View {
+    @ObservedObject var model: Model
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("What would you like to call me?").fontWeight(.semibold)
+            HStack {
+                TextField(Config.defaultName, text: $text).textFieldStyle(.roundedBorder).focused($focused).onSubmit(save)
+                Button("Save", action: save).buttonStyle(.borderedProminent)
+            }
+            Text("You can change this later from the menu bar icon. Leave it empty for \(Config.defaultName).").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .onAppear { focused = true }
+    }
+
+    private func save() { model.rename(Config.cleanName(text) ?? Config.defaultName) }
 }
