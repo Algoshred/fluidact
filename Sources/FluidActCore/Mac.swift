@@ -155,7 +155,7 @@ public final class Mac {
             }
             guard n.enabled else { throw FluidActError("Element \(element) is disabled") }
             let p = CGPoint(x: n.frame.midX, y: n.frame.midY)
-            let hit = hitTest(p)
+            let hit = try hitTest(p)
             var pid: pid_t = 0
             AXUIElementGetPid(e, &pid)
             if let hit, hit.pid != pid { throw FluidActError("Element \(element) is covered by another app's window") }
@@ -168,17 +168,43 @@ public final class Mac {
         else { throw FluidActError("The last screenshot is out of date. Take a new one.") }
         let p = CGPoint(x: shot.frame.minX + x / shot.scale, y: shot.frame.minY + y / shot.scale)
         guard shot.frame.contains(p) else { throw FluidActError("That point is outside the screenshot") }
-        guard let hit = hitTest(p) else { throw FluidActError("Could not tell which app is at that point") }
+        guard let hit = try hitTest(p) else { throw FluidActError("Could not tell which app is at that point") }
         return Target(point: p, label: hit.label, pid: hit.pid, isTextInput: hit.isTextInput)
     }
 
-    private func hitTest(_ p: CGPoint) -> (label: String, pid: pid_t, isTextInput: Bool)? {
+    #if DEBUG
+    public static func whatIsAt(_ p: CGPoint) -> String {
+        do { return try Mac().hitTest(p).map { "pid \($0.pid)" } ?? "nothing" } catch { return "own window, not touched" }
+    }
+    #endif
+
+    /// FluidAct's own window is on top of what was aimed at.
+    struct Covered: LocalizedError {
+        let point: CGPoint
+        var errorDescription: String? { "FluidAct's own window is in the way. Ask the user to move it." }
+    }
+
+    /// Asks the window server, so it is safe on any thread.
+    static func ownWindowCovers(_ p: CGPoint) -> Bool {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        for w in windows {   // front to back
+            guard let b = w[kCGWindowBounds as String] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: b), frame.contains(p),
+                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0 else { continue }
+            if (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == getpid() { return true }
+            if (w[kCGWindowLayer as String] as? Int) == 0 { return false }
+        }
+        return false
+    }
+
+    /// Never reaches into FluidAct's own windows: asking about those off the main thread hangs for good.
+    private func hitTest(_ p: CGPoint) throws -> (label: String, pid: pid_t, isTextInput: Bool)? {
+        if Mac.ownWindowCovers(p) { throw Covered(point: p) }
         var e: AXUIElement?
         guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &e) == .success,
               var current = e else { return nil }
         var pid: pid_t = 0
         AXUIElementGetPid(current, &pid)
-        var labels: [String] = [], isTextInput = false
+        var labels: [String] = [], isTextInput = false, control = current
         // Text inside a button is often its own element, so include the enclosing control.
         for _ in 0..<4 {
             guard let n = node(current) else { break }
@@ -187,11 +213,26 @@ public final class Mac {
             isTextInput = isTextInput || isText
             labels.append(n.label)
             if !isText { labels.append(String(n.value.prefix(80))) }
-            if isText || ["AXButton", "AXLink", "AXMenuItem"].contains(n.role) { break }
+            if isText || ["AXButton", "AXLink", "AXMenuItem"].contains(n.role) { control = current; break }
             guard let parent = attribute(current, kAXParentAttribute) else { break }
             current = parent
         }
+        // Web pages often leave a button or card unnamed and put its name in the text inside it.
+        if !isTextInput, labels.allSatisfy(\.isEmpty) { labels = textInside(control) }
         return (labels.filter { !$0.isEmpty }.joined(separator: " "), pid, isTextInput)
+    }
+
+    /// All the text in something small enough to be one button or card. Nothing if there is too much to read, as a partial answer could hide a risky word.
+    private func textInside(_ e: AXUIElement) -> [String] {
+        guard let top = node(e), top.frame.width * top.frame.height <= 160_000 else { return [] }
+        var found: [String] = [], queue = top.children, seen = 0
+        while !queue.isEmpty {
+            seen += 1
+            guard seen <= 40, let n = node(queue.removeFirst()) else { return [] }
+            found += [n.label, n.value]
+            queue += n.children
+        }
+        return found
     }
 
     struct Focus { var isSearch = false, isText = false, isMultiline = false, label = "" }

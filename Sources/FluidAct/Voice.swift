@@ -34,6 +34,10 @@ final class Listener {
     /// Whisper failed, for the reason given, and Apple's recogniser is working on the same recording.
     var onFallback: (String) -> Void = { _ in }
 
+    /// How loudly somebody is speaking, from 0 to 1.
+    var onLevel: (Double) -> Void = { _ in }
+    private var meter = LoudnessMeter()
+
     private var engine: AVAudioEngine?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
@@ -78,7 +82,13 @@ final class Listener {
         configure(request, name: name)
         let format = engine.inputNode.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw FluidActError("No microphone found") }
-        engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in request.append(buffer) }
+        engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            request.append(buffer)
+            let level = Listener.loudness(buffer), seconds = Double(buffer.frameLength) / buffer.format.sampleRate
+            DispatchQueue.main.async { [weak self] in
+                if let self, self.session == mine { self.show(level, seconds) }
+            }
+        }
         self.recognizer = recognizer; self.request = request; self.engine = engine
         engine.prepare()
         try engine.start()
@@ -141,7 +151,10 @@ final class Listener {
         }.max() ?? 0
     }
 
+    private func show(_ level: Float, _ seconds: Double) { if !finishing { onLevel(meter.feed(level: level, seconds: seconds)) } }
+
     private func hear(_ b: AVAudioPCMBuffer, level: Float) {
+        show(level, Double(b.frameLength) / b.format.sampleRate)
         recording.append(b)
         lastChange = Date()
         guard !finishing else { return }
@@ -209,6 +222,7 @@ final class Listener {
     func finish() {
         guard !finishing else { return }
         finishing = true
+        onLevel(0)
         guard request != nil || pauses != nil else { end("", nil); return }
         engine?.stop()
         engine?.inputNode.removeTap(onBus: 0)
@@ -228,6 +242,7 @@ final class Listener {
     /// Stops without sending anything.
     func cancel() {
         session += 1
+        meter = LoudnessMeter(); onLevel(0)
         timer?.invalidate(); timer = nil
         if let engine, !finishing { engine.stop(); engine.inputNode.removeTap(onBus: 0) }
         task?.cancel(); transcription?.cancel()

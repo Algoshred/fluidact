@@ -185,6 +185,10 @@ public struct ApprovalRequest {
     public let allowsSession: Bool
     /// A spoken answer is not accepted.
     public let clickOnly: Bool
+
+    public init(title: String, detail: String, allowsSession: Bool, clickOnly: Bool) {
+        self.title = title; self.detail = detail; self.allowsSession = allowsSession; self.clickOnly = clickOnly
+    }
 }
 
 public enum Decision { case deny, once, session }

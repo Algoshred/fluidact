@@ -13,7 +13,8 @@ public struct ToolResult {
 
 /// Everything the model can do. Each call passes through Policy, and through the user when Policy says ask.
 public final class Tools {
-    private let config: Config
+    private var settings: Config
+    private var config: Config { lock.withLock { settings } }
     private var rules: Policy
     private var policy: Policy { lock.withLock { rules } }
     private let mac = Mac()
@@ -26,7 +27,8 @@ public final class Tools {
     private var preview = false
     /// When the running batch last had the user's agreement. Later user input means its plan is out of date.
     private var batchMark: Date?
-    private let sandbox: Sandbox
+    private var box: Sandbox
+    private var sandbox: Sandbox { lock.withLock { box } }
     /// Whether Esc Esc would be noticed. Without it, no input is sent.
     public var stopKeyReady: (() -> Bool)?
     /// In preview, FluidAct reads the screen and says what it would do, but changes nothing.
@@ -47,13 +49,26 @@ public final class Tools {
     }
     public var onActivity: ((String) -> Void)?
     /// Called before input is sent, so the panel can give up keyboard focus.
+    /// FluidAct's own window covers this point, measured from the top left of the main screen.
+    public var makeWay: ((CGPoint) async -> Void)?
     public var beforeInput: (() async -> Void)?
 
     public init(config: Config, approver: Approver) {
-        self.config = config
+        settings = config
         self.approver = approver
         rules = Policy(config: config)
-        sandbox = Sandbox(config: config)
+        box = Sandbox(config: config)
+    }
+
+    /// Applies new folders, blocked apps and agent. Permissions given for this session are forgotten, since they were for the old settings.
+    public func update(_ new: Config) {
+        let policy = Policy(config: new), sandbox = Sandbox(config: new)
+        lock.withLock {
+            let yolo = rules.yolo
+            settings = new; rules = policy; box = sandbox
+            rules.yolo = yolo
+            approved = []
+        }
     }
 
     public var currentEpoch: Int { lock.withLock { epoch } }
@@ -116,7 +131,7 @@ public final class Tools {
                         "direction": ["type": "string", "enum": ["up", "down", "left", "right"]] as JSON,
                         "amount": p("integer", "scroll: lines"), "seconds": p("number", "wait")] as JSON] as JSON]], ["steps"]),
             tool("wait", "Wait for something to load, then read the window.", ["seconds": p("number", "Up to 10")], ["seconds"]),
-            tool("run_command", "Run a zsh command in a project folder. It is sandboxed: it can write only to project folders and has no internet. Do not use it for coding work.",
+            tool("run_command", "Run a zsh command in a project folder. It is sandboxed: it can write only to project folders, has no internet, and can never read browser profiles, mail, messages, keychains or other apps' private data, so use the screen for those. Do not use it for coding work.",
                  ["command": p("string", "Command"), "directory": p("string", "Working folder; defaults to the first project folder"),
                   "timeout": p("integer", "Seconds, default 60, at most 600"),
                   "full_access": p("boolean", "Run without the sandbox, for example to install packages or push. The user must click to allow it, so use it only when the sandbox would stop the job.")], ["command"]),
@@ -213,23 +228,35 @@ public final class Tools {
         }
     }
 
-    private func clickTarget(_ a: JSON, _ e: Int) async throws {
+    /// Finds a target, asking FluidAct's own window to step aside if it is on top.
+    private func target(_ a: JSON) async throws -> Mac.Target {
         let element = (a["element"] as? NSNumber)?.intValue
         let x = (a["x"] as? NSNumber)?.doubleValue, y = (a["y"] as? NSNumber)?.doubleValue
-        func locate() throws -> Mac.Target {
-            let t = try mac.target(element: element, x: x, y: y)
+        for _ in 0..<2 {
+            do { return try mac.target(element: element, x: x, y: y) }
+            catch let covered as Mac.Covered {
+                await makeWay?(covered.point)
+                try await Task.sleep(nanoseconds: 250_000_000)
+            }
+        }
+        return try mac.target(element: element, x: x, y: y)
+    }
+
+    private func clickTarget(_ a: JSON, _ e: Int) async throws {
+        func locate() async throws -> Mac.Target {
+            let t = try await target(a)
             let owner = NSRunningApplication(processIdentifier: t.pid)
             if t.pid == getpid() || policy.isBlocked(app: owner?.bundleIdentifier) {
                 throw FluidActError("\(owner?.localizedName ?? "That app") is blocked")
             }
             return t
         }
-        let first = try locate()
+        let first = try await locate()
         let app = NSRunningApplication(processIdentifier: first.pid)?.localizedName ?? "the app"
         try await gate(policy.click(label: first.label, isTextInput: first.isTextInput,
                                            consequential: a["consequential"] as? Bool ?? false, app: app), detail: first.label, e)
         try await ready(e)
-        let now = try locate()
+        let now = try await locate()
         guard now.label == first.label, now.pid == first.pid else { throw FluidActError("The screen changed before the click. Call look again.") }
         mac.click(now.point, count: (a["count"] as? NSNumber)?.intValue ?? 1, right: a["right"] as? Bool ?? false)
     }
@@ -278,10 +305,9 @@ public final class Tools {
 
         case "scroll":
             let amount = Int32(max(1, min((a["amount"] as? NSNumber)?.intValue ?? 10, 100)))
-            let element = (a["element"] as? NSNumber)?.intValue
             try mac.requireControl()
             _ = try usableFrontApp()
-            let at = try element.map { try mac.target(element: $0, x: nil, y: nil).point }
+            let at = a["element"] == nil ? nil : try await target(["element": a["element"]!]).point
             try await ready(e)
             switch try string("direction") {
             case "up": mac.scroll(at: at, dx: 0, dy: amount)

@@ -2,7 +2,9 @@ import AppKit
 import Carbon.HIToolbox
 import Combine
 import FluidActCore
+import ServiceManagement
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Floats above other apps without activating, so the app being controlled stays in front.
 final class Panel: NSPanel {
@@ -36,6 +38,68 @@ final class Model: ObservableObject {
     var setYolo: (Bool) -> Void = { _ in }
     @Published var name = Config.defaultName
     @Published var naming = false
+    /// Show the card for choosing which AI to use.
+    @Published var choosingProvider = false
+    @Published var checkingKey = false
+    @Published var providerProblem: String?
+    var useKey: (String) -> Void = { _ in }
+    var useClaudeCode: () -> Void = {}
+    var removeKey: () -> Void = {}
+    /// Requests are paid for by the user's ChatGPT plan.
+    @Published var usingPlan = false
+    /// Explain that once, after the first sign-in.
+    @Published var planNotice = false
+    @Published var signingIn = false
+    @Published var chatGPT: ChatGPTAccount.Status?
+    var signIn: (_ new: Bool) -> Void = { _ in }
+    var cancelSignIn: () -> Void = {}
+    var signOut: () -> Void = {}
+    /// What is saved in config.json.
+    @Published var settings = Config()
+    /// Saves a change and applies it.
+    var change: ((inout Config) -> Void) -> Void = { _ in }
+    @Published var settingsTab = SettingsTab.general
+    @Published var settingsProblem: String?
+    var openSettings: (SettingsTab?) -> Void = { _ in }
+    @Published var hasKey = false
+    @Published var chatModels: [(slug: String, name: String)] = []
+    var loadChatModels: () -> Void = {}
+    @Published var opensAtLogin = false
+    var setOpensAtLogin: (Bool) -> Void = { _ in }
+    var pickProjectFolder: () -> Void = {}
+    var pickBlockedApp: () -> Void = {}
+    var showLog: () -> Void = {}
+    var setPreview: (Bool) -> Void = { _ in }
+    var setRecognizer: (Recognizer) -> Void = { _ in }
+    @Published var wakeOn = false
+    var setWake: (Bool) -> Void = { _ in }
+    var newChat: () -> Void = {}
+    var hide: () -> Void = {}
+    /// Only the pill is on screen.
+    @Published var minimized = false
+    /// The latest reply, shown in the pill for a while.
+    @Published var note: String?
+    var minimize: () -> Void = {}
+    var expand: () -> Void = {}
+    /// What the assistant is doing, in a few words.
+    var state: (text: String, color: Color, moving: Bool) {
+        if pending != nil {
+            return listening ? ("Say “approved” or “no”", Theme.listening, true) : ("Needs your approval", Theme.caution, false)
+        }
+        if listening { return transcribing ? ("Working out what you said", Theme.accent, true) : ("Listening", Theme.listening, true) }
+        if busy { return ("Working", Theme.accent, true) }
+        if conversing { return ("Replying", Theme.accent, true) }
+        if waiting { return ("Say “Hey \(name)”", Theme.accent, false) }
+        return ("Ready", Theme.accent, false)
+    }
+    var providerName: String {
+        switch settings.provider {
+        case .chatgpt: return "ChatGPT plan"
+        case .anthropic: return "Claude API"
+        case .claudeCode: return "Claude Code"
+        case nil: return "Choose an AI"
+        }
+    }
     /// Listening only for the wake phrase.
     @Published var waiting = false
     /// What was heard so far while learning the wake phrase; nil when not learning it.
@@ -49,6 +113,7 @@ final class Model: ObservableObject {
     var declineWake: () -> Void = {}
     var rename: (String) -> Void = { _ in }
     @Published var listening = false
+    let meter = Meter()
     /// Whisper is working on what was said. Only means something while `listening`.
     @Published var transcribing = false
     /// Why Whisper isn't in use yet, though it was chosen.
@@ -65,7 +130,14 @@ final class Model: ObservableObject {
     func add(_ kind: Line.Kind, _ text: String) {
         if kind == .assistant, let last = lines.last, last.kind == .assistant { lines[lines.count - 1].text += text }
         else { lines.append(Line(kind: kind, text: text)) }
+        if kind == .error { showNote(text) }
         if lines.count > 300 { lines.removeFirst(lines.count - 300) }
+    }
+    func showNote(_ text: String) {
+        let text = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard minimized, !text.isEmpty else { return }
+        note = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in if self?.note == text { self?.note = nil } }
     }
     var answered: () -> Void = {}
     func answer(_ d: Decision) {
@@ -75,7 +147,8 @@ final class Model: ObservableObject {
         p.reply.resume(returning: d)
     }
     func refreshPermissions() {
-        missing = (Mac.canControl ? [] : ["Accessibility"]) + (Mac.canSee ? [] : ["Screen Recording"])
+        let now = (Mac.canControl ? [] : ["Accessibility"]) + (Mac.canSee ? [] : ["Screen Recording"])
+        if now != missing { missing = now }
     }
 }
 
@@ -106,22 +179,30 @@ final class PanelApprover: Approver {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model = Model()
     private var panel: Panel!
+    private var pill: PillPanel!
+    /// Opened only to ask for approval, so it goes back to the pill after the answer.
+    private var expandedToAsk = false
+    /// Minimized only to get out of the way, so it opens again when the work is done.
+    private var steppedAside = false
     private var status: NSStatusItem!
     private var tools: Tools?
-    private var brain: Brain?
-    private var server: MCPServer?
+    private var brain: Planner?
+    private var signInTask: Task<Void, Never>?
     private var stopKey: StopKey?
     private var timer: Timer?
     private let listener = Listener()
     private let speaker = Speaker()
     private let whisper = Whisper()
-    private var recognizerItems: [Recognizer: NSMenuItem] = [:]
     /// Whisper was just chosen, so say when it is ready.
     private var announceWhisper = false
     private let wake = WakeListener()
     private var wakeItem: NSMenuItem!
     private var yoloItem: NSMenuItem!
-    private var wakeOn = false
+    private var previewItem: NSMenuItem!
+    private var settingsWindow: NSWindow?
+    /// The app that was in front before Settings opened.
+    private var appBefore: NSRunningApplication?
+    private var wakeOn = false { didSet { if model.wakeOn != wakeOn { model.wakeOn = wakeOn } } }
     private var wakePhrases: [String] = []
     private var screenLocked = false
     private var changes: AnyCancellable?
@@ -130,15 +211,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var unclearAnswers = 0
 
     func applicationDidFinishLaunching(_ n: Notification) {
-        panel = Panel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 360),
+        panel = Panel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 540),
                       styleMask: [.nonactivatingPanel, .titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         panel.title = "FluidAct"
         panel.titlebarAppearsTransparent = true
+        panel.titleVisibility = .hidden
+        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { panel.standardWindowButton(b)?.isHidden = true }
+        panel.isMovableByWindowBackground = true
+        panel.contentMinSize = NSSize(width: 380, height: 380)
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = NSHostingView(rootView: PanelView(model: model))
+        pill = PillPanel(model: model)
+        model.minimize = { [weak self] in self?.minimize() }
+        model.expand = { [weak self] in self?.show() }
         if let s = NSScreen.main?.visibleFrame { panel.setFrameTopLeftPoint(NSPoint(x: s.maxX - 440, y: s.maxY - 20)) }
 
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -148,25 +236,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Talk (⌥⇧Space)", action: #selector(talk), keyEquivalent: "").target = self
         wakeItem = menu.addItem(withTitle: "", action: #selector(toggleWake), keyEquivalent: "")
         wakeItem.target = self
-        let recognizers = NSMenu()
-        for (r, title) in [(Recognizer.apple, "Apple"), (.whisper, "Whisper")] {
-            let item = recognizers.addItem(withTitle: title, action: #selector(chooseRecognizer), keyEquivalent: "")
-            item.target = self; item.representedObject = r
-            recognizerItems[r] = item
-        }
-        menu.addItem(withTitle: "Speech Recognition", action: nil, keyEquivalent: "").submenu = recognizers
         menu.addItem(withTitle: "Stop Everything (Esc Esc)", action: #selector(stopAll), keyEquivalent: "").target = self
         model.preview = UserDefaults.standard.bool(forKey: "preview")
-        let previewItem = menu.addItem(withTitle: "Preview Only", action: #selector(togglePreview), keyEquivalent: "")
+        previewItem = menu.addItem(withTitle: "Preview Only", action: #selector(togglePreview), keyEquivalent: "")
         previewItem.target = self
         previewItem.state = model.preview ? .on : .off
         yoloItem = menu.addItem(withTitle: "YOLO Mode", action: #selector(toggleYolo), keyEquivalent: "")
         yoloItem.target = self
-        menu.addItem(withTitle: "Change Name…", action: #selector(changeName), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Grant Permissions…", action: #selector(permissions), keyEquivalent: "").target = self
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         status.menu = menu
+        NSApp.mainMenu = editMenu()
 
         startEngine()
         registerHotKey()
@@ -178,12 +259,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 _ = self?.stopKey?.isReady   // starts listening once permission is granted
             }
         }
-        show()
+        // Only take the keyboard if there is something to type; the user may be typing elsewhere.
+        if model.naming { show() } else if UserDefaults.standard.bool(forKey: "minimized"), model.settings.provider != nil { minimize() } else { panel.orderFrontRegardless() }
+    }
+
+    /// Never visible in a menu bar app, but without it ⌘V, ⌘C, ⌘A and ⌘W do nothing.
+    private func editMenu() -> NSMenu {
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let main = NSMenu()
+        main.addItem(withTitle: "Edit", action: nil, keyEquivalent: "").submenu = edit
+        return main
     }
 
     private func startEngine() {
         do {
             let config = try Config.load()
+            model.settings = config
+            connectSettings()
             wakeOn = config.wakeWord; wakePhrases = config.wakePhrases
             setName(config.name)
             model.naming = config.assistantName == nil
@@ -191,11 +290,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.rename = { [weak self] in self?.rename($0) }
             let approver = PanelApprover(model: model)
             approver.show = { [weak self] in
+                if let self, self.model.minimized { let aside = self.steppedAside; self.expand(); self.expandedToAsk = true; self.steppedAside = aside }
                 self?.panel.orderFrontRegardless()
                 if self?.model.conversing == true { self?.askAloud() }
             }
             model.answered = { [weak self] in
                 guard let self else { return }
+                if self.expandedToAsk { self.minimize() }
                 self.speaker.skip()
                 if self.approvalHeard != nil {
                     self.approvalHeard = nil
@@ -207,6 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             let tools = Tools(config: config, approver: approver)
             tools.onActivity = { [weak self] t in Task { @MainActor in self?.model.add(.activity, t) } }
+            tools.makeWay = { [weak self] p in await MainActor.run { self?.makeWay(p) } }
             tools.beforeInput = { [weak self] in await MainActor.run { self?.panel.releaseKeys() } }
             let stopKey = StopKey { [weak self] in DispatchQueue.main.async { self?.stopAll() } }
             self.stopKey = stopKey
@@ -219,31 +321,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.confirmingYolo = config.yoloMode && !tools.yolo
             if !config.yoloMode { Config.yoloConfirmed = false }
             model.setYolo = { [weak self] in self?.setYolo($0) }
-            let server = try MCPServer(tools: tools)
-            brain = Brain(config: config, server: server) { [weak self] event in
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    switch event {
-                    case .text(let t):
-                        self.model.add(.assistant, t)
-                        self.speaker.stream(t)
-                    case .finished(let error):
-                        self.model.busy = false
-                        // After an interruption we are already listening, so the conversation goes on.
-                        if error != nil, !self.model.listening { self.model.conversing = false }
-                        self.speaker.finish()
-                        if let error { self.model.add(.error, error) }
-                    }
-                }
+            self.tools = tools
+            try connect(config)
+            model.choosingProvider = config.provider == nil || (config.provider == .anthropic && !Keys.exists(.anthropic))
+            model.useKey = { [weak self] in self?.useKey($0) }
+            model.useClaudeCode = { [weak self] in self?.choose(.claudeCode) }
+            model.removeKey = { [weak self] in self?.removeKey() }
+            model.signIn = { [weak self] in self?.signIn(new: $0) }
+            model.cancelSignIn = { [weak self] in self?.signInTask?.cancel() }
+            model.signOut = { [weak self] in self?.signOut() }
+            Task { @MainActor in
+                model.chatGPT = await ChatGPTAccount.shared.status()
+                if config.provider == .chatgpt, model.chatGPT?.signedIn != true { model.choosingProvider = true }
             }
-            self.tools = tools; self.server = server
-            brain?.prepare()
             model.submit = { [weak self] text, spoken in
                 guard let self else { return }
                 if !spoken { self.model.conversing = false }
+                self.leaveSettings()
                 self.speaker.begin(enabled: spoken)
                 self.model.add(.user, text)
-                self.model.busy = true
+                self.model.busy = true; self.model.note = nil
                 self.panel.releaseKeys()
                 self.brain?.send(text)
             }
@@ -251,6 +348,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.talk = { [weak self] in self?.talk() }
             listener.onText = { [weak self] in self?.model.draft = $0 }
             listener.whisper = whisper
+            listener.onLevel = { [weak self] in self?.model.meter.show($0) }
             listener.onTranscribing = { [weak self] in
                 guard let self else { return }
                 self.model.transcribing = true
@@ -287,7 +385,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func minimize() {
+        expandedToAsk = false
+        if !model.minimized { model.note = nil }
+        model.minimized = true
+        UserDefaults.standard.set(true, forKey: "minimized")
+        // Where the panel's corner is, unless the pill was moved before.
+        let moved = UserDefaults.standard.string(forKey: "pillCorner").map(NSPointFromString)
+        panel.acceptsKeys = false
+        panel.orderOut(nil)
+        pill.fit(topRight: moved ?? NSPoint(x: panel.frame.maxX, y: panel.frame.maxY))
+        pill.orderFrontRegardless()
+    }
+
+    private func expand() {
+        expandedToAsk = false; steppedAside = false
+        guard model.minimized else { return }
+        model.minimized = false; model.note = nil
+        UserDefaults.standard.set(false, forKey: "minimized")
+        pill.orderOut(nil)
+    }
+
+    /// Uncovers a point that is about to be clicked.
+    private func makeWay(_ p: CGPoint) {
+        guard let top = NSScreen.screens.first?.frame.maxY else { return }
+        let at = NSPoint(x: p.x, y: top - p.y)
+        if let w = settingsWindow, w.isVisible, w.frame.contains(at) { w.close() }
+        if panel.isVisible, panel.frame.contains(at) { minimize(); steppedAside = true }
+        guard pill.isVisible, pill.frame.insetBy(dx: -6, dy: -6).contains(at) else { return }
+        let floor = pill.screen?.visibleFrame.minY ?? 0
+        pill.fit(topRight: NSPoint(x: pill.frame.maxX, y: at.y - 60 - pill.frame.height > floor ? at.y - 60 : at.y + 60 + pill.frame.height))
+    }
+
+    /// Shows whichever of the two is in use, without taking the keyboard.
+    private func bringForward() { if model.minimized { pill.orderFrontRegardless() } else { panel.orderFrontRegardless() } }
+
     @objc func show() {
+        expand()
         panel.acceptsKeys = true
         panel.makeKeyAndOrderFront(nil)
     }
@@ -346,8 +480,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func listen() {
         wake.stop()   // one microphone user at a time
-        model.waiting = false
-        panel.orderFrontRegardless()
+        model.waiting = false; model.note = nil
+        if model.training != nil { expand() }   // the steps are in the panel
+        bringForward()
         model.draft = ""
         model.listening = true; model.transcribing = false
         showListening(true)
@@ -361,7 +496,183 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     @objc func permissions() { Mac.requestPermissions() }
 
-    @objc private func changeName() { model.naming = true; show() }
+    // MARK: AI provider
+
+    private func connect(_ config: Config) throws {
+        guard let tools else { return }
+        let new = try makePlanner(config, tools: tools) { [weak self] event in
+            DispatchQueue.main.async { self?.handle(event) }
+        }
+        brain?.close()
+        brain = new
+        new.prepare()
+        model.usingPlan = config.provider == .chatgpt
+    }
+
+    private func handle(_ event: BrainEvent) {
+        switch event {
+        case .text(let t):
+            model.add(.assistant, t)
+            speaker.stream(t)
+        case .finished(let error):
+            model.busy = false
+            if steppedAside { expand(); panel.orderFrontRegardless() }
+            // After an interruption we are already listening, so the conversation goes on.
+            if error != nil, !model.listening { model.conversing = false }
+            speaker.finish()
+            if let error { model.add(.error, error) } else if let last = model.lines.last, last.kind == .assistant { model.showNote(last.text) }
+        }
+    }
+
+    // MARK: Settings
+
+    private func connectSettings() {
+        model.hasKey = Keys.exists(.anthropic)
+        model.opensAtLogin = SMAppService.mainApp.status == .enabled
+        model.openSettings = { [weak self] tab in if let tab { self?.model.settingsTab = tab }; self?.showSettings() }
+        model.hide = { [weak self] in self?.panel.orderOut(nil) }
+        model.change = { [weak self] in self?.change($0) }
+        model.newChat = { [weak self] in
+            guard let self, !self.model.busy else { return }
+            self.brain?.update(self.model.settings)
+            self.model.lines = []
+        }
+        model.setPreview = { [weak self] in self?.setPreview($0) }
+        model.setRecognizer = { [weak self] in self?.setRecognizer($0) }
+        model.setWake = { [weak self] on in if on != self?.wakeOn { self?.toggleWake() } }
+        model.showLog = { NSWorkspace.shared.activateFileViewerSelecting([Config.home.appendingPathComponent("audit.jsonl")]) }
+        model.loadChatModels = { [weak self] in
+            guard let model = self?.model, model.settings.provider == .chatgpt, model.chatModels.isEmpty else { return }
+            Task { @MainActor in model.chatModels = (try? await ChatGPTAccount.shared.models()) ?? [] }
+        }
+        model.setOpensAtLogin = { [weak self] on in
+            do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }
+            catch { self?.model.settingsProblem = "macOS didn't allow that: \(error.localizedDescription)" }
+            self?.model.opensAtLogin = SMAppService.mainApp.status == .enabled
+            if on, SMAppService.mainApp.status == .requiresApproval { self?.model.settingsProblem = "Allow FluidAct in System Settings > General > Login Items." }
+        }
+        model.pickProjectFolder = { [weak self] in
+            let p = NSOpenPanel()
+            p.canChooseFiles = false; p.canChooseDirectories = true; p.prompt = "Add"
+            guard let self, p.runModal() == .OK, let path = p.url?.path else { return }
+            if let why = Config.problem(withProjectFolder: path) { self.model.settingsProblem = why; return }
+            self.change { if !$0.projectRoots.map(Policy.resolve).contains(Policy.resolve(path)) { $0.projectRoots.append((path as NSString).abbreviatingWithTildeInPath) } }
+        }
+        model.pickBlockedApp = { [weak self] in
+            let p = NSOpenPanel()
+            p.allowedContentTypes = [.application]; p.directoryURL = URL(fileURLWithPath: "/Applications"); p.prompt = "Block"
+            guard let self, p.runModal() == .OK, let url = p.url else { return }
+            guard let id = Bundle(url: url)?.bundleIdentifier else { self.model.settingsProblem = "That app has no identifier, so it can't be blocked."; return }
+            self.change { if !$0.blockedApps.contains(id) { $0.blockedApps.append(id) } }
+        }
+    }
+
+    private func change(_ edit: (inout Config) -> Void) {
+        guard !model.busy else { model.settingsProblem = "Wait for the current request to finish, then try again."; return }
+        do {
+            var config = try Config.load()   // keeps any edits made to the file since launch
+            edit(&config)
+            try config.save()
+            model.settings = config
+            model.settingsProblem = nil
+            tools?.update(config)
+            brain?.update(config)            // its instructions mention some of these
+            let note = "Settings changed, so this is a new conversation."
+            if let last = model.lines.last, last.text != note { model.add(.activity, note) }
+        } catch { model.settingsProblem = "Could not save the setting: \(error.localizedDescription)" }
+    }
+
+    @objc private func showSettings() {
+        if settingsWindow == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 560), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+            w.title = "FluidAct Settings"
+            w.isReleasedWhenClosed = false
+            w.contentMinSize = NSSize(width: 640, height: 460)
+            w.contentView = NSHostingView(rootView: SettingsView(model: model))
+            w.center()
+            settingsWindow = w
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.appBefore?.activate(); self?.appBefore = nil }
+            }
+        }
+        model.settingsProblem = nil; model.providerProblem = nil
+        if let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid() { appBefore = front }
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    /// A request is about the app the user was in, not about FluidAct's own settings, which the tools can't touch.
+    private func leaveSettings() {
+        if settingsWindow?.isVisible == true { settingsWindow?.close() }
+    }
+
+    /// Empty means the key that is already saved.
+    private func useKey(_ typed: String) {
+        let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let key = typed.isEmpty ? Keys.read(.anthropic) : typed else { model.providerProblem = "Enter your API key."; return }
+        guard !model.checkingKey else { return }
+        model.checkingKey = true; model.providerProblem = nil
+        Task { @MainActor in
+            defer { model.checkingKey = false }
+            do {
+                if let why = await ClaudeAPI.problem(withKey: key, model: try Config.load().model) { model.providerProblem = why; return }
+                if !typed.isEmpty { try Keys.save(key, for: .anthropic) }
+                model.hasKey = true
+                choose(.anthropic)
+            } catch { model.providerProblem = error.localizedDescription }
+        }
+    }
+
+    private func signIn(new: Bool) {
+        guard !model.signingIn else { return }
+        guard !model.busy else { model.providerProblem = "Wait for the current request to finish, then try again."; return }
+        model.signingIn = true; model.providerProblem = nil
+        signInTask = Task { @MainActor in
+            do {
+                let first = try await ChatGPTAccount.shared.signIn(new: new)
+                model.signingIn = false
+                choose(.chatgpt)
+                model.planNotice = first
+            } catch is CancellationError { model.signingIn = false } catch {
+                model.signingIn = false
+                model.providerProblem = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
+            model.chatGPT = await ChatGPTAccount.shared.status()
+            model.chatModels = []; model.loadChatModels()
+            if settingsWindow?.isVisible == true { showSettings() } else { show() }
+        }
+    }
+
+    private func signOut() {
+        if model.usingPlan { stopAll() }
+        Task { @MainActor in
+            let told = await ChatGPTAccount.shared.signOut()
+            model.chatGPT = await ChatGPTAccount.shared.status()
+            model.providerProblem = told ? nil : "Signed out on this Mac, but OpenAI couldn't be told. You can also disconnect FluidAct in ChatGPT settings."
+        }
+    }
+
+    private func choose(_ provider: Provider) {
+        guard !model.busy else { model.providerProblem = "Wait for the current request to finish, then try again."; return }
+        do {
+            if provider == .claudeCode { _ = try Env.find("claude") }
+            var config = try Config.load()
+            config.provider = provider
+            try config.save()
+            model.settings = config
+            try connect(config)
+            model.choosingProvider = false; model.providerProblem = nil
+            model.add(.activity, [
+                .anthropic: "Connected to the Claude API with your key.", .chatgpt: "Connected to ChatGPT.", .claudeCode: "Using Claude Code on this Mac.",
+            ][provider]!)
+        } catch { model.providerProblem = error.localizedDescription }
+    }
+
+    private func removeKey() {
+        Keys.remove(.anthropic)
+        model.hasKey = false
+        model.providerProblem = "The saved key was removed from your keychain."
+    }
 
     private func setName(_ name: String) {
         model.name = name; listener.name = name
@@ -371,20 +682,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Speech recognition
 
-    @objc private func chooseRecognizer(_ item: NSMenuItem) {
-        guard let r = item.representedObject as? Recognizer else { return }
+    private func setRecognizer(_ r: Recognizer) {
         do {
             var config = try Config.load()
             config.recognizer = r
             try config.save()
+            model.settings = config
             announceWhisper = r == .whisper
             use(config)
-            panel.orderFrontRegardless()   // shows the download
         } catch { model.add(.error, "Could not save the setting: \(error.localizedDescription)") }
     }
 
     private func use(_ config: Config) {
-        for (r, item) in recognizerItems { item.state = r == config.recognizer ? .on : .off }
         if config.recognizer == .whisper { whisper.start(model: config.whisperModel) } else { whisper.stop() }
     }
 
@@ -400,7 +709,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if announceWhisper { model.add(.activity, "Whisper is ready.") }
             announceWhisper = false
         case .failed(let why):
-            model.whisperStatus = "Whisper isn't available, so Apple's recogniser is used. Choose Whisper in the menu to try again."
+            model.whisperStatus = "Whisper isn't available, so Apple's recogniser is used. Choose Apple and then Whisper in Settings to try again."
             model.add(.error, why)
         }
     }
@@ -414,18 +723,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.model.waiting = false
             guard self.canWait else { return }
             self.model.conversing = true
-            self.panel.orderFrontRegardless()
+            self.bringForward()
             if rest.isEmpty { self.listen() } else { self.showListening(false); self.model.submit(rest, true) }
         }
         model.train = { [weak self] in self?.train() }
         model.declineWake = { [weak self] in
             guard let self else { return }
-            self.saveWake(on: false, phrases: [])
+            // Giving up on teaching it again keeps what was learned before.
+            if self.wakeOn { self.model.offeringWake = false; self.model.wakeProblem = nil } else { self.saveWake(on: false, phrases: []) }
         }
         model.cancelTraining = { [weak self] in
             guard let self else { return }
             self.listener.cancel()
             self.model.training = nil; self.model.listening = false; self.model.draft = ""
+            if self.wakeOn { self.model.offeringWake = false }
             self.showListening(false)
         }
         wake.onError = { [weak self] in self?.wakeFailed($0) }
@@ -440,7 +751,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        changes = model.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updateWake() }
+        changes = model.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            self?.updateWake()
+            if self?.model.minimized == true { self?.pill.fit() }
+        }
         updateWake()
     }
 
@@ -468,7 +782,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleWake() {
         if wakeOn { saveWake(on: false, phrases: wakePhrases); return }
-        show()
+        if settingsWindow?.isVisible != true { show() }
         train()
     }
 
@@ -499,7 +813,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.training = nil
         if let phrases = learnWake(heard, name: model.name) {
             saveWake(on: true, phrases: phrases)
-            if wakeOn { model.add(.activity, "Ready. Say “Hey \(model.name)” any time. Turn this off from the menu bar icon.") }
+            if wakeOn { model.add(.activity, "Ready. Say “Hey \(model.name)” any time. You can turn this off in Settings.") }
         } else {
             let list = heard.map { $0.first.map { "“\($0)”" } ?? "nothing" }.joined(separator: ", ")
             model.wakeProblem = "That wasn't clear enough. I heard \(list). Try again, or pick a longer name such as \(Config.defaultName)."
@@ -511,6 +825,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             var config = try Config.load()
             config.wakeWord = on; config.wakePhrases = phrases; config.wakeAsked = true
             try config.save()
+            model.settings = config
             wakeOn = on; wakePhrases = phrases
             wakeItem.state = on ? .on : .off
             model.offeringWake = false; model.wakeProblem = nil
@@ -519,12 +834,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func rename(_ name: String) {
-        guard !model.busy else { model.add(.error, "Wait for this request to finish, then change the name."); return }
+        guard !model.busy else { model.settingsProblem = "Wait for the current request to finish, then try again."; return }
         do {
             var config = try Config.load()   // keeps any edits made to the file since launch
             config.assistantName = name
             if name != model.name { config.wakeWord = false; config.wakePhrases = []; config.wakeAsked = false }
             try config.save()
+            model.settings = config
             wakeOn = config.wakeWord; wakePhrases = config.wakePhrases
             wake.stop(); model.waiting = false
             setName(name)
@@ -535,11 +851,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch { model.add(.error, "Could not save the name: \(error.localizedDescription)") }
     }
 
-    @objc private func togglePreview(_ item: NSMenuItem) {
-        model.preview.toggle()
-        tools?.previewOnly = model.preview
-        item.state = model.preview ? .on : .off
-        UserDefaults.standard.set(model.preview, forKey: "preview")
+    @objc private func togglePreview() { setPreview(!model.preview) }
+
+    private func setPreview(_ on: Bool) {
+        model.preview = on
+        tools?.previewOnly = on
+        previewItem.state = on ? .on : .off
+        UserDefaults.standard.set(on, forKey: "preview")
     }
 
     // MARK: YOLO mode
@@ -558,6 +876,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             var config = try Config.load()
             config.yoloMode = on
             try config.save()
+            model.settings = config
             if on { Config.yoloConfirmed = true; tools.yolo = true; showYolo(true) }
         } catch { model.add(.error, "Could not save the setting: \(error.localizedDescription)") }
     }
@@ -587,5 +906,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func applicationWillTerminate(_ n: Notification) { wake.stop(); listener.cancel(); tools?.stopAll(); brain?.stop(); server?.close() }
+    func applicationWillTerminate(_ n: Notification) { wake.stop(); listener.cancel(); tools?.stopAll(); brain?.close() }
 }

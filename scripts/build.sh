@@ -12,3 +12,9 @@ IDENTITY="${FLUIDACT_SIGN_IDENTITY:-$(security find-identity -v -p codesigning |
 codesign --force --sign "${IDENTITY:--}" "$APP"
 codesign --verify --strict "$APP"
 echo "Built $APP"
+# --install copies it to Applications, so it can be opened from Launchpad and Spotlight.
+if [ "${1:-}" = "--install" ]; then
+  rm -rf /Applications/FluidAct.app
+  cp -R "$APP" /Applications/FluidAct.app
+  echo "Installed /Applications/FluidAct.app"
+fi

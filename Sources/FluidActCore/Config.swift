@@ -15,7 +15,12 @@ public struct Config: Codable {
     public var whisperModel = "small"
     /// Folders where commands and coding agents may run.
     public var projectRoots: [String] = ["~/personal/projects"]
+    /// Which AI plans the work; nil until the user chooses. API keys are in the keychain, not here.
+    public var provider: Provider?
+    /// The Claude model.
     public var model: String = "opus"
+    /// The model for ChatGPT plans; nil for the first one OpenAI lists for the account.
+    public var chatgptModel: String?
     public var effort: String = "low"
     public var codingAgent: String = "claude"
     /// Extra bundle identifiers FluidAct must never read or control.
@@ -38,6 +43,11 @@ public struct Config: Codable {
         }
         whisperModel = try c.decodeIfPresent(String.self, forKey: .whisperModel) ?? d.whisperModel
         projectRoots = try c.decodeIfPresent([String].self, forKey: .projectRoots) ?? d.projectRoots
+        if let name = try c.decodeIfPresent(String.self, forKey: .provider) {
+            guard let known = Provider(rawValue: name) else { throw FluidActError("provider in config.json must be “chatgpt”, “anthropic” or “claude-code”, not “\(name)”") }
+            provider = known
+        }
+        chatgptModel = try c.decodeIfPresent(String.self, forKey: .chatgptModel)
         model = try c.decodeIfPresent(String.self, forKey: .model) ?? d.model
         effort = try c.decodeIfPresent(String.self, forKey: .effort) ?? d.effort
         codingAgent = try c.decodeIfPresent(String.self, forKey: .codingAgent) ?? d.codingAgent
@@ -74,6 +84,18 @@ public struct Config: Codable {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         try enc.encode(self).write(to: Config.home.appendingPathComponent("config.json"), options: .atomic)
+    }
+
+    /// Why a folder is too broad or too sensitive to work in, or nil if it is fine.
+    public static func problem(withProjectFolder path: String) -> String? {
+        let p = Policy.resolve(path), home = Policy.resolve(NSHomeDirectory())
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: p, isDirectory: &isFolder), isFolder.boolValue else { return "That folder doesn't exist." }
+        if p == "/" || (home + "/").hasPrefix(p + "/") { return "That folder contains your whole home folder. Choose one inside it." }
+        guard p.hasPrefix(home + "/") || p.hasPrefix("/Volumes/") else { return "Choose a folder inside your home folder or on another drive." }
+        let parts = p.hasPrefix(home + "/") ? p.dropFirst(home.count + 1).split(separator: "/") : []
+        if parts.first?.lowercased() == "library" || parts.contains(where: { $0.hasPrefix(".") }) { return "That folder holds settings or private data. Choose a project folder." }
+        return nil
     }
 
     public static let defaultName = "Barnaby"

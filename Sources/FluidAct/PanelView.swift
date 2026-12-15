@@ -6,168 +6,321 @@ struct PanelView: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 0) {
+            header
+            notices
+            conversation
+            if let p = model.pending { ApprovalCard(model: model, request: p.request).padding(.horizontal, 14).padding(.bottom, 10) }
+            composer
+            footer
+        }
+        .frame(minWidth: 380, minHeight: 380)
+        .background(.regularMaterial)
+        .ignoresSafeArea()
+        .tint(Theme.accent)
+        .onAppear { focused = true }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Mark(model: model, size: 26)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(model.name).font(.headline)
+                Text(model.state.text).font(.caption).foregroundStyle(.secondary).contentTransition(.opacity)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer()
+            if !model.lines.isEmpty { IconButton(symbol: "square.and.pencil", label: "New conversation") { model.newChat() }.disabled(model.busy) }
+            IconButton(symbol: "gearshape", label: "Settings") { model.openSettings(nil) }
+            Menu {
+                Button(model.listening ? "Send What I Said" : "Talk  (⌥⇧Space)") { model.talk() }
+                Button("Stop Everything  (Esc Esc)") { model.stop() }
+                Divider()
+                Toggle("Listen for “Hey \(model.name)”", isOn: Binding { model.wakeOn } set: { model.setWake($0) })
+                Toggle("Preview Only", isOn: Binding { model.preview } set: { model.setPreview($0) })
+                Toggle("YOLO Mode", isOn: Binding { model.yolo } set: { $0 ? (model.confirmingYolo = true) : model.setYolo(false) })
+                Divider()
+                Button("Settings…") { model.openSettings(nil) }
+                Button("Quit FluidAct") { NSApp.terminate(nil) }
+            } label: {
+                Image(systemName: "ellipsis.circle").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).tint(.secondary).fixedSize().frame(width: 28, height: 28)
+            .help("More").accessibilityLabel("More")
+            IconButton(symbol: "minus", label: "Minimize") { model.minimize() }
+            IconButton(symbol: "xmark", label: "Hide (⌥Space)") { model.hide() }
+        }
+        .padding(.leading, 16).padding(.trailing, 10).padding(.top, 12).padding(.bottom, 10)
+    }
+
+    // MARK: Notices
+
+    @ViewBuilder private var notices: some View {
+        VStack(spacing: 6) {
             if !model.missing.isEmpty {
-                HStack {
-                    Text("Needs permission: \(model.missing.joined(separator: ", "))").font(.caption)
-                    Spacer()
-                    Button("Grant") { Mac.requestPermissions() }.controlSize(.small)
-                }
+                notice("hand.raised.fill", "\(model.name) needs \(model.missing.joined(separator: " and ")) to control apps.", Theme.caution, "Allow") { Mac.requestPermissions() }
             }
-            if model.preview {
-                Text("Preview only: \(model.name) says what it would do and changes nothing.").font(.caption).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if model.yolo {
-                Label("YOLO mode: routine actions run without asking", systemImage: "bolt.fill")
-                    .font(.caption).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if model.confirmingYolo { yoloCard }
+            if model.yolo { notice("bolt.fill", "YOLO mode: routine actions run without asking.", Theme.caution, "Turn off") { model.setYolo(false) } }
+            if model.preview { notice("eye", "Preview only: nothing will be changed.", Theme.accent, "Turn off") { model.setPreview(false) } }
             if let status = model.whisperStatus {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 5) {
                     Text(status).font(.caption).fixedSize(horizontal: false, vertical: true)
                     if let done = model.whisperProgress { ProgressView(value: done) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10).background(Theme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
-            if model.naming { NameCard(model: model) } else if model.offeringWake, model.training == nil { wakeCard }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
-                        if model.lines.isEmpty { Text("Ask \(model.name) to do something.").foregroundStyle(.secondary) }
-                        ForEach(model.lines) { row($0).id($0.id) }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .onChange(of: model.lines.last?.text) { if let id = model.lines.last?.id { proxy.scrollTo(id, anchor: .bottom) } }
-            }
-            if let t = model.training {
+        }
+        .padding(.horizontal, 14)
+    }
+
+    private func notice(_ symbol: String, _ text: String, _ color: Color, _ action: String, _ run: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(color)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button(action, action: run).buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(color)
+        }
+        .font(.caption).padding(.horizontal, 10).padding(.vertical, 8)
+        .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    // MARK: Conversation
+
+    /// Something to set up before, or instead of, talking.
+    private var card: AnyView? {
+        if model.confirmingYolo { return AnyView(YoloCard(model: model)) }
+        if model.naming { return AnyView(NameCard(model: model)) }
+        if model.choosingProvider {
+            return AnyView(VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text("Say “Hey \(model.name)” now (\(t.count + 1) of 3)").fontWeight(.semibold)
+                    Text("Choose the AI behind \(model.name)").font(.title3.weight(.semibold))
                     Spacer()
-                    Button("Cancel") { model.cancelTraining() }
+                    if model.settings.provider != nil { IconButton(symbol: "xmark", label: "Close") { model.choosingProvider = false } }
                 }
-                .padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
-            }
-            if let p = model.pending { approval(p.request) }
-            if model.listening, model.transcribing {
-                Text("Working out what you said…").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-            } else if model.pending != nil, model.listening {
-                Text("Listening. Say “approved” or “no”.").font(.caption).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
-            } else if model.conversing {
-                Text(model.pending != nil ? "Waiting for your approval." : model.listening ? "Listening. Say “stop listening” to end."
-                     : model.busy ? "Working. I'll listen again after I reply." : "Replying…")
-                    .font(.caption).foregroundStyle(model.listening ? .red : .secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if model.waiting {
-                Text("Waiting for “Hey \(model.name)”").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            HStack {
-                TextField(model.listening ? model.transcribing ? "Transcribing…" : "Listening…" : "What should I do?", text: $model.draft, axis: .vertical)
-                    .textFieldStyle(.plain).lineLimit(1...4).focused($focused).disabled(model.busy || model.listening).onSubmit(send)
-                Button { model.talk() } label: {
-                    Image(systemName: model.listening ? model.transcribing ? "waveform" : "mic.fill" : "mic")
-                        .foregroundStyle(model.listening && !model.transcribing ? .red : .primary)
-                }
-                .buttonStyle(.plain).help("Talk (⌥⇧Space)").accessibilityLabel(model.listening ? "Send what I said" : "Talk")
-                if model.busy { Button("Stop", role: .destructive) { model.stop() } }
-            }
-            .padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+                ProviderChooser(model: model)
+            })
         }
-        .padding(14).padding(.top, 18)
-        .frame(minWidth: 340, minHeight: 260)
-        .background(.regularMaterial)
-        .ignoresSafeArea()
-        .onAppear { focused = true }
+        if model.training != nil || model.offeringWake { return AnyView(WakeCard(model: model)) }
+        if model.planNotice {
+            return AnyView(VStack(alignment: .leading, spacing: 10) {
+                Text("You're using your ChatGPT plan").font(.title3.weight(.semibold))
+                Text("Requests in FluidAct use your ChatGPT plan. You can see usage and set limits in ChatGPT settings.").font(.callout).foregroundStyle(.secondary)
+                Button("Got it") { model.planNotice = false }.buttonStyle(FilledButton())
+            }.card())
+        }
+        return nil
     }
 
-    private var wakeCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Wake me by saying “Hey \(model.name)”?").fontWeight(.semibold)
-            if let why = model.wakeProblem { Text(why).font(.callout).foregroundStyle(.red).textSelection(.enabled) }
-            Text("Say it three times, after each sound, so I learn your voice. The microphone then stays on, and speech is recognised on this Mac.")
-                .font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Button(model.wakeProblem == nil ? "Set Up" : "Try Again") { model.train() }.buttonStyle(.borderedProminent)
-                if model.wakeProblem != nil { Button("Change Name") { model.naming = true } }
-                Button("Not Now") { model.declineWake() }
+    private var conversation: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(Block.group(model.lines)) { block in
+                        switch block {
+                        case .line(let l): LineView(line: l)
+                        case .steps(let steps): StepsView(steps: steps, live: model.busy && steps.last?.id == model.lines.last?.id)
+                        }
+                    }
+                    if let card { card }
+                    else if model.lines.isEmpty { welcome }
+                    Color.clear.frame(height: 1).id("end")
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
             }
+            .onChange(of: model.lines.last?.text) { DispatchQueue.main.async { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: model.lines.count) { DispatchQueue.main.async { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: model.pending?.id) { DispatchQueue.main.async { proxy.scrollTo("end", anchor: .bottom) } }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .frame(maxHeight: .infinity)
     }
 
-    // No keyboard shortcuts, like approvals: turning this on must be a deliberate click.
-    private var yoloCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Turn on YOLO mode?").fontWeight(.semibold)
-            Text("\(model.name) will no longer ask before opening ordinary web pages, pasting, using common shortcuts, running everyday commands in the sandbox, or letting a coding agent edit your project folders.")
-                .font(.caption)
-            Text("It can change code and Git settings in your project folders without asking. Review them before you allow a full-access command or run the project yourself, because the sandbox won't contain them then.")
-                .font(.caption).foregroundStyle(.orange)
-            Text("It still asks before every full-access command, and before deleting, sending, sharing, buying, installing, git push, changing accounts or passwords, and anything it can't judge. Its checks can miss things.")
-                .font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Button("Turn On") { model.setYolo(true) }
-                Button("Cancel") { model.setYolo(false) }
+    private static let ideas = [
+        ("macwindow", "What's on my screen?"), ("plus.forwardslash.minus", "Open Calculator and work out 18% of 2,450"),
+        ("note.text", "Start a new note called Ideas"), ("chevron.left.forwardslash.chevron.right", "Which projects did I change today?"),
+    ]
+
+    private var welcome: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("What can I do for you?").font(.title2.weight(.semibold))
+            Text("I can use your apps, run commands and hand off coding work.").font(.callout).foregroundStyle(.secondary).padding(.bottom, 10)
+            ForEach(PanelView.ideas, id: \.1) { symbol, text in IdeaRow(symbol: symbol, text: text) { model.submit(text, false) } }
+        }
+        .padding(.top, 6)
+    }
+
+    // MARK: Input
+
+    private var composer: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            TextField(model.listening ? model.transcribing ? "Transcribing…" : "Listening…" : model.busy ? "Working…" : model.waiting ? "Type here, or say “Hey \(model.name)”" : "Ask \(model.name) to do something", text: $model.draft, axis: .vertical)
+                .textFieldStyle(.plain).lineLimit(1...5).focused($focused).disabled(model.busy || model.listening).onSubmit(send)
+                .padding(.vertical, 6)
+            Button { model.talk() } label: {
+                round(model.listening ? model.transcribing ? "waveform" : "mic.fill" : "mic", model.listening && !model.transcribing ? Theme.listening : nil)
+            }
+            .buttonStyle(.plain).help("Talk (⌥⇧Space)").accessibilityLabel(model.listening ? "Send what I said" : "Talk")
+            if model.busy {
+                Button { model.stop() } label: { round("stop.fill", Theme.listening) }
+                    .buttonStyle(.plain).help("Stop (press Esc twice)").accessibilityLabel("Stop")
+            } else {
+                Button(action: send) { round("arrow.up", empty ? nil : Theme.accent) }
+                    .buttonStyle(.plain).disabled(empty || model.listening).help("Send (Return)").accessibilityLabel("Send")
             }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10).background(.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+        .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 6)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18)
+            .strokeBorder(model.listening ? Theme.listening.opacity(0.7) : focused ? Theme.accent.opacity(0.6) : Color.primary.opacity(0.1)))
+        .padding(.horizontal, 14)
     }
+
+    @Environment(\.colorScheme) private var scheme
+    private func round(_ symbol: String, _ fill: Color?) -> some View {
+        Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(fill == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(scheme == .dark ? Color.black.opacity(0.85) : .white))
+            .frame(width: 28, height: 28).background(fill ?? .clear, in: Circle()).contentShape(Circle())
+    }
+
+    private var footer: some View {
+        HStack(spacing: 4) {
+            Button { model.openSettings(.ai) } label: {
+                HStack(spacing: 4) {
+                    Text(model.providerName)
+                    Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold))
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain).help("Change the AI")
+            if model.usingPlan { Link("Manage usage", destination: URL(string: "https://chatgpt.com/settings/usage")!).padding(.leading, 6) }
+            Spacer()
+            if !model.wakeOn, !model.busy, !model.listening, !model.conversing, model.training == nil {
+                Button("Turn on “Hey \(model.name)”") { model.setWake(true) }.buttonStyle(.plain).foregroundStyle(Theme.accent).lineLimit(1)
+                    .help("Wake \(model.name) by voice. You can also press ⌥⇧Space to talk.")
+            } else { Text(model.busy ? "Esc twice to stop" : model.listening && model.conversing && model.pending == nil ? "Say “stop listening” to end" : "⌥⇧Space to talk") }
+        }
+        .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.top, 7).padding(.bottom, 12)
+    }
+
+    private var empty: Bool { model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private func send() {
+        guard !empty, !model.busy, !model.listening else { return }
         let t = model.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty, !model.busy else { return }
         model.draft = ""
         model.submit(t, false)
     }
+}
 
-    @ViewBuilder private func row(_ l: Model.Line) -> some View {
-        switch l.kind {
-        case .user: Text(l.text).fontWeight(.semibold).textSelection(.enabled)
-        case .assistant: Text(l.text).textSelection(.enabled)
-        case .activity: Text(l.text).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(2)
-        case .error: Text(l.text).foregroundStyle(.red).textSelection(.enabled)
-        }
-    }
-
-    // No keyboard shortcuts here: approval must be a deliberate click or a clear spoken phrase.
-    private func approval(_ r: ApprovalRequest) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(r.title).fontWeight(.semibold)
-            ScrollView { Text(r.detail).font(.caption.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
-                .frame(maxHeight: 110)
-            HStack {
-                Button("Deny") { model.answer(.deny) }
+private struct IdeaRow: View {
+    let symbol: String, text: String, action: () -> Void
+    @State private var over = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).frame(width: 20).foregroundStyle(Theme.accent)
+                Text(text)
                 Spacer()
-                if r.allowsSession { Button("Allow for session") { model.answer(.session) } }
-                Button("Allow once") { model.answer(.once) }.buttonStyle(.borderedProminent)
             }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(Color.primary.opacity(over ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .padding(10).background(.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+        .buttonStyle(.plain).onHover { over = $0 }.padding(.horizontal, -10)
     }
 }
 
-/// Asks what to call the assistant, on first launch and from the menu.
-private struct NameCard: View {
-    @ObservedObject var model: Model
-    @State private var text = ""
-    @FocusState private var focused: Bool
+/// Consecutive actions are shown together, so they don't drown out the conversation.
+enum Block: Identifiable {
+    case line(Model.Line), steps([Model.Line])
+    var id: UUID {
+        switch self {
+        case .line(let l): return l.id
+        case .steps(let s): return s[0].id
+        }
+    }
+    static func group(_ lines: [Model.Line]) -> [Block] {
+        var out: [Block] = []
+        for l in lines where !l.text.allSatisfy(\.isWhitespace) {
+            if l.kind == .activity, case .steps(let s)? = out.last { out[out.count - 1] = .steps(s + [l]) }
+            else { out.append(l.kind == .activity ? .steps([l]) : .line(l)) }
+        }
+        return out
+    }
+}
+
+private struct LineView: View {
+    let line: Model.Line
+    var body: some View {
+        let text = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch line.kind {
+        case .user:
+            Text(text).textSelection(.enabled).padding(.horizontal, 12).padding(.vertical, 8)
+                .background(Theme.accent.opacity(0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 50)
+        case .assistant: Text(text).lineSpacing(2).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+        case .activity: EmptyView()
+        case .error:
+            Label { Text(text).textSelection(.enabled) } icon: { Image(systemName: "exclamationmark.circle.fill") }
+                .font(.callout).foregroundStyle(Theme.listening).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+private struct StepsView: View {
+    let steps: [Model.Line]
+    let live: Bool
+    @State private var all = false
+    private let shown = 3
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("What would you like to call me?").fontWeight(.semibold)
-            HStack {
-                TextField(Config.defaultName, text: $text).textFieldStyle(.roundedBorder).focused($focused).onSubmit(save)
-                Button("Save", action: save).buttonStyle(.borderedProminent)
+        VStack(alignment: .leading, spacing: 5) {
+            if steps.count > shown + 1 {
+                Button(all ? "Show fewer" : "\(steps.count - shown) earlier steps") { all.toggle() }.buttonStyle(.plain).foregroundStyle(Theme.accent).padding(.leading, 22)
             }
-            Text("You can change this later from the menu bar icon. Leave it empty for \(Config.defaultName).").font(.caption).foregroundStyle(.secondary)
+            ForEach(all || steps.count == shown + 1 ? steps : steps.suffix(shown)) { s in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: StepsView.symbol(s.text)).frame(width: 14)
+                    Text(s.text).font(s.text.hasPrefix("$ ") ? .caption.monospaced() : .caption).lineLimit(2).textSelection(.enabled)
+                }
+                .foregroundStyle(live && s.id == steps.last?.id ? .primary : .secondary)
+            }
         }
-        .padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
-        .onAppear { focused = true }
+        .font(.caption).frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func save() { model.rename(Config.cleanName(text) ?? Config.defaultName) }
+    static func symbol(_ t: String) -> String {
+        for (start, symbol) in [("$ ", "terminal"), ("Reading", "macwindow"), ("Taking", "camera"), ("Opening http", "globe"), ("Opening", "arrow.up.forward.app"),
+                                ("Clicking", "cursorarrow"), ("Typing", "keyboard"), ("Pressing", "keyboard"), ("Doing", "list.bullet"), ("Scroll", "arrow.up.arrow.down"),
+                                ("Wait", "clock"), ("Starting coding", "hammer"), ("Coding", "hammer"), ("Stop", "stop.circle"), ("Would do", "eye"),
+                                ("Approved", "checkmark.circle"), ("Declined", "xmark.circle"), ("Not approved", "xmark.circle")] where t.hasPrefix(start) { return symbol }
+        return "info.circle"
+    }
+}
+
+// No keyboard shortcuts here: approval must be a deliberate click or a clear spoken phrase.
+private struct ApprovalCard: View {
+    @ObservedObject var model: Model
+    let request: ApprovalRequest
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "hand.raised.fill").foregroundStyle(Theme.caution)
+                Text(request.title).fontWeight(.semibold).fixedSize(horizontal: false, vertical: true)
+            }
+            if !request.detail.isEmpty {
+                ScrollView { Text(request.detail).font(.caption.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(8) }
+                    .frame(maxHeight: 110).fixedSize(horizontal: false, vertical: true)
+                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            if request.clickOnly { Text("This one can't be approved by voice.").font(.caption).foregroundStyle(.secondary) }
+            HStack {
+                Button("Deny") { model.answer(.deny) }.buttonStyle(QuietButton())
+                Spacer()
+                if request.allowsSession { Button("Allow for session") { model.answer(.session) }.buttonStyle(QuietButton()) }
+                Button("Allow once") { model.answer(.once) }.buttonStyle(FilledButton(color: Theme.caution))
+            }
+        }
+        .card(Theme.caution)
+    }
 }

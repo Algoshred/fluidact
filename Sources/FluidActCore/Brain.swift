@@ -7,7 +7,7 @@ public enum BrainEvent {
 
 /// Plans with Claude Code as a long-lived process, using the user's existing sign-in.
 /// All its built-in tools are off: it can only act through FluidAct's MCP tools.
-public final class Brain {
+public final class Brain: Planner {
     private var config: Config
     private let server: MCPServer
     private let onEvent: (BrainEvent) -> Void
@@ -46,6 +46,8 @@ public final class Brain {
         queue.async { [self] in config = new; sessionID = nil }
         prepare()
     }
+
+    public func close() { stop(); server.close() }
 
     /// Starts the planner ahead of the first request, so that request doesn't wait for it.
     public func prepare() {

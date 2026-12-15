@@ -9,14 +9,27 @@ On first launch, choose **Grant** and enable FluidAct under Accessibility and Sc
 
 - **⌥Space** shows or hides the panel.
 - **⌥⇧Space** or the microphone button starts listening. FluidAct sends your request when you pause, or when you press it again. Pressing it while FluidAct is working interrupts it, but leaves coding tasks running.
-- **Change Name…** in the menu sets what you call your assistant. It asks on first launch; the default is Barnaby.
+- **Minimize** (the – in the panel) leaves only a small pill on screen. Click it to open the panel, or drag it anywhere. The panel opens by itself when something needs your approval.
+- **Settings** (the gear in the panel, or the menu bar icon) has the assistant's name, AI, voice, safety and project folders. The default name is Barnaby.
 - **Esc twice** stops everything, including coding tasks.
 - `dist/FluidAct.app/Contents/MacOS/FluidAct --ask "..."` runs one request in the terminal.
 
+## Choosing the AI
+
+Open **Settings > AI**:
+
+- **ChatGPT.** Sign in with a Plus or Pro account and requests use your plan. This uses OpenAI's Sign in with ChatGPT for open-source apps, which is a preview.
+- **Claude API key.** Anthropic bills the key for what you use.
+- **Claude Code**, if it is installed and signed in on this Mac.
+
+Keys and sign-ins are kept in your login keychain, not in the settings file, and are not passed to commands or coding agents.
+
+Coding tasks always use Claude Code or Codex, with their own sign-in.
+
 ## How it works
 
-- `Brain` runs Claude Code as the planner, using your existing sign-in, with its built-in tools off.
-- `MCPServer` gives the planner FluidAct's tools over a private Unix socket.
+- `APIPlanner` runs the conversation over the ChatGPT or Claude API. `Brain` uses Claude Code instead, with its built-in tools off.
+- `MCPServer` gives Claude Code FluidAct's tools over a private Unix socket.
 - `Policy` decides what runs, what asks and what is refused. These are fixed rules, not model output.
 - `Mac` reads windows through Accessibility and falls back to screenshots.
 - `RunningProcess` runs commands and coding agents in their own process group.
@@ -29,12 +42,12 @@ On first launch, choose **Grant** and enable FluidAct under Accessibility and Sc
 - **Hard-to-undo actions need a click,** not a spoken yes: deleting, paying, `git push`, full access. No answer within 2 minutes means no.
 - **Esc twice stops everything.** If FluidAct can't hear Esc, such as while a password field is active, it sends no input.
 - **Your input wins.** FluidAct waits while you use the Mac, and drops the rest of a batch if you click, type or scroll.
-- **Preview Only** in the menu makes FluidAct say what it would do without doing it.
+- **Preview Only**, in Settings > Safety or the menu, makes FluidAct say what it would do without doing it.
 - Password managers, System Settings, terminals and FluidAct itself are blocked, and left out of screenshots.
 
 ### YOLO mode
 
-Off by default. It runs routine actions without asking, and still asks about sensitive or destructive ones. Choose **YOLO Mode** in the menu and confirm in the panel, or set `"yoloMode": true` in the settings file, restart FluidAct and confirm. The panel shows a notice while it is on. Choose it again to turn it off.
+Off by default. It runs routine actions without asking, and still asks about sensitive or destructive ones. Turn on **YOLO mode** in Settings > Safety, or choose it in the menu, and confirm, or set `"yoloMode": true` in the settings file, restart FluidAct and confirm. The panel shows a notice while it is on. Turn it off there, in Settings or in the menu.
 
 | | With YOLO mode on |
 | --- | --- |
@@ -65,9 +78,9 @@ The stop-key check, preview mode, paste check and timeout rule were inspired by 
 
 Speech is recognised on this Mac; audio is not sent anywhere, but the recognised text goes to the planner like typed text. Spoken requests get spoken replies. After each spoken reply FluidAct listens again, until you say "stop listening", stay quiet for 8 seconds or press Esc twice. It plays a sound and shows a microphone in the menu bar while listening. 
 
-**Wake phrase.** The app offers this after you choose a name, or turn on **Listen for "Hey …"** in the menu. Say the phrase three times, so the app learns how it hears you. After that, "Hey Barnaby, open my notes" works in one breath, or say "Hey Barnaby" and wait for the sound. It is off by default. While it is on, the microphone stays open: only speech is recognised, on this Mac, and nothing is sent or kept unless the phrase is heard. It pauses while the screen is locked. Anyone nearby can say the phrase, and some Bluetooth headphones play lower-quality sound while their microphone is in use.
+**Wake phrase.** The app offers this after you choose a name, or turn on **Listen for "Hey …"** in Settings > Voice. Say the phrase three times, so the app learns how it hears you. After that, "Hey Barnaby, open my notes" works in one breath, or say "Hey Barnaby" and wait for the sound. It is off by default. While it is on, the microphone stays open: only speech is recognised, on this Mac, and nothing is sent or kept unless the phrase is heard. It pauses while the screen is locked. Anyone nearby can say the phrase, and some Bluetooth headphones play lower-quality sound while their microphone is in use.
 
-**Whisper.** Apple's recogniser is the default. If it struggles with your accent, choose **Speech Recognition > Whisper** in the menu. FluidAct then downloads a Whisper model from huggingface.co (roughly 500 MB for the default, `small`) and shows its progress in the panel. Apple's recogniser is used until the model is ready. After that Whisper works offline, and your recordings stay in memory on this Mac. A few things differ:
+**Whisper.** Apple's recogniser is the default. If it struggles with your accent, choose **Whisper** in Settings > Voice. FluidAct then downloads a Whisper model from huggingface.co (roughly 500 MB for the default, `small`) and shows its progress in the panel. Apple's recogniser is used until the model is ready. After that Whisper works offline, and your recordings stay in memory on this Mac. A few things differ:
 
 - Whisper works on the whole request, so words appear after you pause, not as you speak.
 - It goes by loudness to tell when you have finished. In a noisy room, press ⌥⇧Space to send. A request can last up to 2 minutes.

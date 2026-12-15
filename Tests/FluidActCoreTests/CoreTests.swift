@@ -211,6 +211,28 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(try Config.load().name, "Fia")
     }
 
+    func testLoudnessStaysStillUntilSomeoneSpeaks() {
+        for room: Float in [0, 0.0005, 0.003, 0.01] {
+            var m = LoudnessMeter()
+            for _ in 0..<150 { _ = m.feed(level: room, seconds: 0.1) }
+            for wobble: Float in [0.8, 1, 1.3] { XCTAssertEqual(m.feed(level: room * wobble, seconds: 0.1), 0, "\(room)") }
+            XCTAssertGreaterThan(m.feed(level: 0.1, seconds: 0.1), 0.4, "\(room)")
+            XCTAssertEqual(m.feed(level: room, seconds: 0.1), 0)
+        }
+        // Still moving after talking for a while.
+        var m = LoudnessMeter(), last = 0.0
+        for _ in 0..<200 { last = m.feed(level: 0.08, seconds: 0.1) }
+        XCTAssertGreaterThan(last, 0)
+    }
+
+    func testProjectFolderChoices() throws {
+        let home = NSHomeDirectory()
+        for bad in ["/", "/Users", home, home + "/", home + "/Library", home + "/.ssh", "/etc", home + "/no-such-folder-here", home + "/Documents/.."] {
+            XCTAssertNotNil(Config.problem(withProjectFolder: bad), bad)
+        }
+        XCTAssertNil(Config.problem(withProjectFolder: home + "/Documents"))
+    }
+
     func testWakePhrase() {
         func wake(_ t: String, _ n: String = "Barnaby", _ l: [String] = []) -> String? { wakeRemainder(t, name: n, learned: l) }
         XCTAssertEqual(wake("Hey Barnaby, open my notes."), "open my notes")
@@ -440,6 +462,7 @@ final class CoreTests: XCTestCase {
 
     func testYoloLinks() {
         let p = yolo()
+        for u in ["https://www.linkedin.com", "https://www.linkedin.com/", "https://github.com/x/y"] { XCTAssertTrue(unasked(p.url(u).0), u) }
         for u in ["https://example.com", "https://en.wikipedia.org/wiki/Swift", "https://www.google.com/search?q=swift+actors"] { XCTAssertTrue(unasked(p.url(u).0), u) }
         for u in ["http://example.com", "https://example.com/?q=x", "https://example.com/unsubscribe", "https://example.com/account/delete", "https://a:b@example.com",
                   "https://example.com/App.dmg", "https://example.com:8443/", "https://www.google.com/url?q=x", "https://example.com/#x"] { XCTAssertTrue(asks(p.url(u).0), u) }
