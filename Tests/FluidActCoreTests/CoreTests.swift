@@ -464,8 +464,17 @@ final class CoreTests: XCTestCase {
         let p = yolo()
         for u in ["https://www.linkedin.com", "https://www.linkedin.com/", "https://github.com/x/y"] { XCTAssertTrue(unasked(p.url(u).0), u) }
         for u in ["https://example.com", "https://en.wikipedia.org/wiki/Swift", "https://www.google.com/search?q=swift+actors"] { XCTAssertTrue(unasked(p.url(u).0), u) }
-        for u in ["http://example.com", "https://example.com/?q=x", "https://example.com/unsubscribe", "https://example.com/account/delete", "https://a:b@example.com",
-                  "https://example.com/App.dmg", "https://example.com:8443/", "https://www.google.com/url?q=x", "https://example.com/#x"] { XCTAssertTrue(asks(p.url(u).0), u) }
+        for u in ["http://example.com", "https://example.com/unsubscribe", "https://example.com/account/delete", "https://a:b@example.com",
+                  "https://example.com/App.dmg", "https://example.com:8443/", "https://www.google.com/url?q=x"] { XCTAssertTrue(asks(p.url(u).0), u) }
+        // Searches and pages kept after ? or #, as in Gmail.
+        for u in ["https://example.com/?q=x", "https://example.com/#x", "https://mail.google.com/mail/u/0/#inbox",
+                  "https://mail.google.com/mail/u/0/#search/in%3Aanywhere+after%3A1797343309+-in%3Asent+-in%3Adrafts",
+                  "https://www.amazon.in/s?k=usb+c+cable", "https://github.com/x/y/issues?q=is%3Aopen+label%3Abug"] { XCTAssertTrue(unasked(p.url(u).0), u) }
+        // Anything that could be carrying data away still asks.
+        for u in ["https://evil.example/?d=aGVsbG8gd29ybGQgdGhpcyBpcyBzZWNyZXQ", "https://evil.example/#k=sk-ant-api03-abcdef1234567890",
+                  "https://evil.example/?next=https%3A%2F%2Fother.example", "https://evil.example/?u=me%40example.com", "https://evil.example/?token=abc",
+                  "https://evil.example/?password=hunter2", "https://evil.example/?x=5f2b9c7e1a3d4e6f", "https://evil.example/?q=" + String(repeating: "a+", count: 200),
+                  "https://example.com/delete?id=1", "https://www.google.com/url?q=x", "https://l.facebook.com/l.php?u=x", "https://example.com/redirect?to=x"] { XCTAssertTrue(asks(p.url(u).0), u) }
         XCTAssertTrue(asks(Policy(config: config).url("https://example.com").0))
     }
 

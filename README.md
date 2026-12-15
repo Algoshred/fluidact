@@ -118,14 +118,14 @@ Off by default. It runs routine actions without asking, and still asks about sen
 
 | | With YOLO mode on |
 | --- | --- |
-| **No longer asks** | Ordinary `https` pages and web searches. Paste, cut, formatting and word deletion in text fields. Closing, switching and reopening tabs. Return in a TextEdit, Notes, Pages or Word document. Clicking into text fields. |
+| **No longer asks** | Ordinary `https` pages, including searches and pages kept after `?` or `#`, as in Gmail. Paste, cut, formatting and word deletion in text fields. Closing, switching and reopening tabs. Return in a TextEdit, Notes, Pages or Word document. Clicking into text fields. |
 | | Sandboxed commands it knows can't delete or overwrite, such as `grep`, `find`, `git diff` and `git commit -m`. Also common builds and tests such as `swift build` and `npm test`, whose code could change or delete project files. |
 | | Coding tasks in project folders. |
 | **Still asks** | Deleting, overwriting, sending, posting, sharing, buying, installing, `git push`, force options and history rewriting. |
 | | Fields and buttons about passwords, accounts, security, privacy or payment. Some of these don't ask in normal mode. |
 | | Every full-access command, including builds, tests, `git fetch`, `git status` and plain reads. |
 | | Variables, substitutions, background jobs, writing to files with `>`, scripts, and programs it doesn't know. |
-| | Return anywhere else, typing in code editors, unfamiliar shortcuts, buttons without a readable label, links that aren't `https` or have a query or `#` part, and files whose names suggest secrets. |
+| | Return anywhere else, typing in code editors, unfamiliar shortcuts, buttons without a readable label, links that aren't `https`, redirect to another address or carry what looks like data, such as a long code, an email address or a password, and files whose names suggest secrets. |
 
 Everything refused in normal mode is still refused. Stopping, preview and the action log work as before, and the log marks each action that ran without asking because of this mode.
 
