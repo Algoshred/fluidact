@@ -27,6 +27,7 @@ struct ProviderChooser: View {
     @ObservedObject var model: Model
     @State private var key = ""
     @State private var open: Provider?
+    init(model: Model, open: Provider? = nil) { self.model = model; _open = State(initialValue: open) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -69,9 +70,12 @@ struct ProviderChooser: View {
 
     private var claudeKey: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if model.hasKey, model.settings.provider != .anthropic {
+                Button(model.checkingKey ? "Checking…" : "Use saved key") { model.useKey("") }.buttonStyle(FilledButton()).disabled(model.checkingKey || model.signingIn)
+            }
             HStack {
                 SecureField(model.hasKey ? "Saved. Paste a new key to replace it" : "Paste your API key", text: $key).textFieldStyle(.roundedBorder).onSubmit(connect)
-                Button(model.checkingKey ? "Checking…" : "Connect", action: connect).buttonStyle(FilledButton()).disabled(model.checkingKey || model.signingIn)
+                Button(model.hasKey ? "Replace" : model.checkingKey ? "Checking…" : "Connect", action: connect).buttonStyle(QuietButton()).disabled(model.checkingKey || model.signingIn)
             }
             HStack {
                 Link("Get a key", destination: URL(string: "https://platform.claude.com/settings/keys")!)
@@ -80,7 +84,10 @@ struct ProviderChooser: View {
             }.font(.caption)
         }
     }
-    private func connect() { model.useKey(key); key = "" }
+    private func connect() {
+        guard model.hasKey ? !key.isEmpty : true else { return }
+        model.useKey(key); key = ""
+    }
 
     @ViewBuilder private var chatGPT: some View {
         if model.signingIn {
@@ -92,11 +99,15 @@ struct ProviderChooser: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 8) {
+                if model.chatGPT?.signedIn == true {
+                    Button("Use ChatGPT") { model.useChatGPT() }.buttonStyle(FilledButton()).disabled(model.settings.provider == .chatgpt)
+                } else {
                 Button { model.signIn(false) } label: {
                     Text("Continue with ChatGPT").font(.callout.weight(.semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 16).padding(.vertical, 8).background(.black, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(.white.opacity(0.18)))
                 }.buttonStyle(.plain)
+                }
                 if let a = model.chatGPT, a.known {
                     HStack {
                         Text(a.email ?? "ChatGPT account").foregroundStyle(.secondary).lineLimit(1)

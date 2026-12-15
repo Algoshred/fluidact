@@ -110,6 +110,9 @@ import SwiftUI
     RunLoop.main.run(until: Date().addingTimeInterval(0.1))
     picture("approval", p, dark: true, PanelView(model: asking))
     asking.answer(.deny)
+    for p in [Provider.chatgpt, .anthropic] {
+        picture("chooser-\(p.rawValue)", NSSize(width: 460, height: 420), dark: true, ProviderChooser(model: model { $0.hasKey = true; $0.chatGPT = .init(email: "you@example.com", signedIn: true, known: true) }, open: p).padding())
+    }
     for t in SettingsTab.allCases { picture("settings-\(t.rawValue.lowercased())", s, dark: t != .general, SettingsView(model: model { $0.settingsTab = t; $0.settings.blockedApps = ["com.apple.MobileSMS"] })) }
 }
 #endif
