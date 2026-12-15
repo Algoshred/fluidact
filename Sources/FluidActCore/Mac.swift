@@ -20,6 +20,8 @@ public final class Mac {
     private var ids: [Key: Int] = [:]
     private var elements: [Int: AXUIElement] = [:]
     private var nextID = 1
+    /// Browsers already asked to expose their pages.
+    private var pagesOn = Set<pid_t>()
     private var shot: (frame: CGRect, scale: CGFloat, taken: Date, pid: pid_t?)?
     private let source: CGEventSource? = {
         let s = CGEventSource(stateID: .combinedSessionState)
@@ -109,12 +111,21 @@ public final class Mac {
     ]
 
     /// Text outline of the app's focused window. Element numbers stay stable between snapshots.
-    func snapshot(_ app: NSRunningApplication, limit: Int = 350) throws -> String {
+    static let chromium: Set<String> = ["com.google.chrome", "com.google.chrome.beta", "com.google.chrome.canary", "com.brave.browser",
+                                        "com.microsoft.edgemac", "company.thebrowser.browser", "com.vivaldi.vivaldi", "com.operasoftware.opera"]
+
+    public func snapshot(_ app: NSRunningApplication, limit: Int = 350) throws -> String {
         try requireControl()
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 1)
         // Chromium and Electron only build their tree when asked.
         AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        // Chrome and other Chromium browsers expose web pages only to assistive apps, which set this.
+        if Mac.chromium.contains(app.bundleIdentifier?.lowercased() ?? "") {
+            AXUIElementSetAttributeValue(root, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+            // The first time, Chrome takes a moment to build the page's elements.
+            if !pagesOn.contains(app.processIdentifier) { pagesOn.insert(app.processIdentifier); usleep(600_000) }
+        }
         guard let window = attribute(root, kAXFocusedWindowAttribute) ?? attribute(root, kAXMainWindowAttribute),
               let top = node(window) else {
             return "\(app.localizedName ?? "App") has no readable window. Take a screenshot instead."

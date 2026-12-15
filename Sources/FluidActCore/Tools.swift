@@ -153,9 +153,10 @@ public final class Tools {
         }
         onActivity?(Tools.describe(name, args))
         var result: ToolResult
+        let started = Date()
         do { result = try await run(name, args, e) }
         catch { result = .text(error.localizedDescription, error: true) }
-        audit(name, args, outcome: result.isError ? "failed" : "done")
+        audit(name, args, outcome: result.isError ? "failed" : "done", ms: Int(Date().timeIntervalSince(started) * 1000))
         return result
     }
 
@@ -460,7 +461,7 @@ public final class Tools {
     }
 
     /// Local action history. Typed text is not recorded, only its length.
-    private func audit(_ name: String, _ args: JSON, outcome: String) {
+    private func audit(_ name: String, _ args: JSON, outcome: String, ms: Int? = nil) {
         func redact(_ a: JSON) -> JSON {
             var a = a
             if let t = a["text"] as? String { a["text"] = "(\(t.count) characters)" }
@@ -468,7 +469,8 @@ public final class Tools {
         }
         var args = redact(args)
         if let steps = args["steps"] as? [JSON] { args["steps"] = steps.map(redact) }
-        let entry: JSON = ["time": ISO8601DateFormatter().string(from: Date()), "tool": name, "args": args, "outcome": outcome]
+        var entry: JSON = ["time": ISO8601DateFormatter().string(from: Date()), "tool": name, "args": args, "outcome": outcome]
+        if let ms { entry["ms"] = ms }   // how long the action took; the gaps between entries are the AI deciding
         guard var line = try? JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys, .withoutEscapingSlashes]) else { return }
         line.append(10)
         let file = Config.home.appendingPathComponent("audit.jsonl")

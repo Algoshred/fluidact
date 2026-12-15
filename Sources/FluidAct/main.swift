@@ -10,6 +10,7 @@ if arguments.count == 3, arguments[1] == "--transcribe" { transcribeFile(argumen
 MainActor.assumeIsolated {
     let app = NSApplication.shared
     #if DEBUG
+    if arguments.count == 3, arguments[1] == "--look-stats" { lookStats(arguments[2]); exit(0) }
     if arguments.count == 2, arguments[1] == "--self-test" { selfTest(); exit(0) }
     if arguments.count == 3, arguments[1] == "--render" { renderScreens(arguments[2]); exit(0) }
     #endif

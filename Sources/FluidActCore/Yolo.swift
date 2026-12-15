@@ -179,12 +179,21 @@ extension Policy {
     /// `consequential` is the planner's own warning. It can add a question but never remove one.
     public func click(label: String, isTextInput: Bool = false, consequential: Bool = false, app: String) -> Verdict {
         let base = baseClick(label: label, isTextInput: isTextInput, consequential: consequential, app: app)
-        guard yolo, !consequential else { return base }
+        guard yolo else { return base }
+        let readable = !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // The planner's own warning still asks when there is no label to check it against.
+        if consequential, !readable { return base }
         if let hit = Policy.words(label).first(where: (isTextInput ? Policy.sensitiveFields : Policy.sensitiveButtons).contains) {
             return base.question != nil ? base : .ask("Click “\(label.prefix(80))” in \(app) (matches “\(hit)”)")
         }
         // Clicking into a text field only moves the cursor, whatever the text in it says.
-        if isTextInput, let question = base.question { return .allowUnasked(question) }
+        if isTextInput { return consequential || base.question == nil ? base : .allowUnasked(base.question!) }
+        // Unlabelled clicks, and the planner's own warning on a label without risky words, are trusted.
+        // Risky words, labels it can't read (such as non-Latin ones) and hard-to-undo clicks still ask.
+        let unreadable = label.unicodeScalars.contains { $0.properties.isAlphabetic && $0.value > 0x24F }
+        if case .ask(let question) = base, !unreadable, !Policy.words(label).contains(where: Policy.riskyWords.contains) {
+            return .allowUnasked(question)
+        }
         return base
     }
 
@@ -203,9 +212,9 @@ extension Policy {
         return base
     }
 
-    /// Closing, switching and reopening tabs and windows, and redo, which mean the same nearly everywhere.
+    /// Closing and quitting, switching and reopening tabs and windows, and redo, which mean the same nearly everywhere.
     static let routineKeys: Set<String> = Set([
-        "cmd+w", "cmd+h", "cmd+m", "cmd+shift+t", "cmd+shift+z", "cmd+shift+[", "cmd+shift+]", "ctrl+tab", "ctrl+shift+tab",
+        "cmd+w", "cmd+q", "cmd+h", "cmd+m", "cmd+shift+t", "cmd+shift+z", "cmd+shift+[", "cmd+shift+]", "ctrl+tab", "ctrl+shift+tab",
         "cmd+option+left", "cmd+option+right",
     ] + (1...9).map { "cmd+\($0)" })
 
