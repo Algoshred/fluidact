@@ -14,7 +14,8 @@ public struct ToolResult {
 /// Everything the model can do. Each call passes through Policy, and through the user when Policy says ask.
 public final class Tools {
     private let config: Config
-    private let policy: Policy
+    private var rules: Policy
+    private var policy: Policy { lock.withLock { rules } }
     private let mac = Mac()
     private let approver: Approver
     private let lock = NSLock()
@@ -33,6 +34,17 @@ public final class Tools {
         get { lock.withLock { preview } }
         set { lock.withLock { preview = newValue } }
     }
+    /// Routine actions run without asking. Always starts off: only the app sets it, once the user has confirmed.
+    public var yolo: Bool {
+        get { policy.yolo }
+        set {
+            let changed = lock.withLock { () -> Bool in
+                defer { rules.yolo = newValue }
+                return rules.yolo != newValue
+            }
+            if changed { audit("yolo_mode", [:], outcome: newValue ? "on" : "off") }
+        }
+    }
     public var onActivity: ((String) -> Void)?
     /// Called before input is sent, so the panel can give up keyboard focus.
     public var beforeInput: (() async -> Void)?
@@ -40,7 +52,7 @@ public final class Tools {
     public init(config: Config, approver: Approver) {
         self.config = config
         self.approver = approver
-        policy = Policy(config: config)
+        rules = Policy(config: config)
         sandbox = Sandbox(config: config)
     }
 
@@ -155,6 +167,7 @@ public final class Tools {
     private func gate(_ verdict: Verdict, key: String? = nil, detail: String, _ e: Int) async throws {
         switch verdict {
         case .allow: return
+        case .allowUnasked(let title): audit("approval", ["request": title], outcome: "not asked (YOLO mode)")
         case .deny(let why): throw FluidActError("Not allowed: \(why)")
         case .ask(let title), .askClick(let title):
             var clickOnly = false
@@ -236,7 +249,10 @@ public final class Tools {
             let text = try string("text")
             try mac.requireControl()
             let app = try usableFrontApp()
-            try await gate(policy.typing(text, app: app.localizedName ?? "the app", bundleID: app.bundleIdentifier), detail: text, e)
+            // With an element, clickTarget checks the field's label instead.
+            let focus = policy.yolo && a["element"] == nil ? mac.focus(app) : Mac.Focus()
+            try await gate(policy.typing(text, app: app.localizedName ?? "the app", bundleID: app.bundleIdentifier,
+                                         multiline: focus.isMultiline, field: focus.label), detail: text, e)
             if a["element"] != nil {
                 try await clickTarget(a, e)
                 try await Task.sleep(nanoseconds: 120_000_000)
@@ -254,7 +270,8 @@ public final class Tools {
             let app = try usableFrontApp()
             let focus = mac.focus(app)
             try await gate(policy.key(key, app: app.localizedName ?? "the app", bundleID: app.bundleIdentifier,
-                                      focusIsSearch: focus.isSearch, focusIsText: focus.isText), detail: key, e)
+                                      focusIsSearch: focus.isSearch, focusIsText: focus.isText,
+                                      multiline: focus.isMultiline, field: focus.label), detail: key, e)
             try await ready(e, expecting: app.processIdentifier)
             try mac.press(key)
             return ("Pressed \(key)", 450)
@@ -366,8 +383,11 @@ public final class Tools {
             let agent = a["agent"] as? String ?? config.codingAgent
             guard policy.isInsideRoots(project) else { throw FluidActError("\(project) is outside the allowed project folders") }
             try requireDirectory(project)
-            let argv = try CodingJob.arguments(agent: agent, project: project, prompt: prompt)
-            try await gate(.ask("Let \(agent) edit files in \(project)"), detail: prompt, e)
+            let verdict = policy.codingTask(agent: agent, project: project)
+            var unasked = false
+            if case .allowUnasked = verdict { unasked = true }
+            let argv = try CodingJob.arguments(agent: agent, project: project, prompt: prompt, unasked: unasked)
+            try await gate(verdict, detail: prompt, e)
             let id = lock.withLock { (jobs.keys.max() ?? 0) + 1 }
             _ = try launch(argv, cwd: project, log: "task-\(getpid())-\(id).log", e) {
                 self.jobs[id] = CodingJob(id: id, agent: agent, project: project, process: $0)

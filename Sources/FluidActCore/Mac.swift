@@ -194,12 +194,16 @@ public final class Mac {
         return (labels.filter { !$0.isEmpty }.joined(separator: " "), pid, isTextInput)
     }
 
-    func focus(_ app: NSRunningApplication) -> (isSearch: Bool, isText: Bool) {
+    struct Focus { var isSearch = false, isText = false, isMultiline = false, label = "" }
+
+    func focus(_ app: NSRunningApplication) -> Focus {
         let root = AXUIElementCreateApplication(app.processIdentifier)
-        guard let e = attribute(root, kAXFocusedUIElementAttribute), let n = node(e) else { return (false, false) }
+        guard let e = attribute(root, kAXFocusedUIElementAttribute), let n = node(e) else { return Focus() }
         let l = n.label.lowercased()
-        return (n.subrole == (kAXSearchFieldSubrole as String)
-                    || (n.role == "AXTextField" && (l.contains("address") || l.contains("search"))), Mac.textInputs.contains(n.role))
+        return Focus(isSearch: n.subrole == (kAXSearchFieldSubrole as String)
+                        || (n.role == "AXTextField" && (l.contains("address") || l.contains("search"))),
+                     isText: Mac.textInputs.contains(n.role), isMultiline: n.role == "AXTextArea",
+                     label: n.subrole == (kAXSecureTextFieldSubrole as String) ? "password " + n.label : n.label)
     }
 
     // MARK: Input

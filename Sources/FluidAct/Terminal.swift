@@ -16,6 +16,8 @@ func runInTerminal(_ text: String) -> Never {
     do {
         let config = try Config.load()
         let tools = Tools(config: config, approver: TerminalApprover())
+        tools.yolo = config.yoloActive()
+        if tools.yolo { print("YOLO mode is on: routine actions run without asking.") }
         tools.onActivity = { print("\n→ \($0)") }
         let server = try MCPServer(tools: tools)
         var stop: () -> Void = {}

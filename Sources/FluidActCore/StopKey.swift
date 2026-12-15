@@ -6,6 +6,8 @@ import Foundation
 public final class StopKey {
     /// Marks events FluidAct sends, so its own Esc presses are not taken for the user's.
     static let tag: Int64 = 0x4A52565331
+    /// Whether FluidAct sent this event itself.
+    public static func sent(_ event: CGEvent?) -> Bool { event?.getIntegerValueField(.eventSourceUserData) == tag }
 
     private let onStop: () -> Void
     private let lock = NSLock()

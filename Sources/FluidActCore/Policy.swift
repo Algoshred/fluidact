@@ -2,6 +2,8 @@ import Foundation
 
 public enum Verdict: Equatable {
     case allow
+    /// The normal rules would ask this, but YOLO mode lets it run. Kept apart from `allow` so it can be logged.
+    case allowUnasked(String)
     case ask(String)
     /// Ask, and accept only a click on the panel, not a spoken answer.
     case askClick(String)
@@ -12,6 +14,8 @@ public enum Verdict: Equatable {
 public struct Policy {
     let roots: [String]
     let blocked: Set<String>
+    /// Routine actions run without asking; see Yolo.swift. Not read from the config here: the app sets it once the user has confirmed.
+    var yolo = false
 
     static let alwaysBlocked: Set<String> = [
         // FluidAct itself: it must not be able to click its own Allow button.
@@ -71,12 +75,12 @@ public struct Policy {
         (?ix) (^|[\s;&|(`'"/]) ( rm | rmdir | unlink | shred | truncate | srm ) (\s|$) | -delete\b | -exec(dir)?\b
         | \bgit\b.*\b(reset\s+--hard|clean|push|checkout\s+(--|\.)|restore|stash\s+(drop|clear)|branch\s+-D|filter-branch|reflog) | \bdrop\s+(table|database)\b
         """#)
-    private static func matches(_ r: NSRegularExpression, _ s: String) -> Bool {
+    static func matches(_ r: NSRegularExpression, _ s: String) -> Bool {
         r.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil
     }
 
     /// Only plain read-only commands on files inside the project folders run without asking.
-    public func command(_ command: String, cwd: String, fullAccess: Bool = false) -> Verdict {
+    func baseCommand(_ command: String, cwd: String, fullAccess: Bool) -> Verdict {
         if Policy.matches(Policy.forbidden, command) { return .deny("this command could damage the system or your accounts. The user can run it themselves in Terminal") }
         guard isInsideRoots(cwd) else { return .deny("\(cwd) is outside the allowed project folders") }
         if fullAccess { return .askClick("Run a command with FULL ACCESS to your files and the internet") }
@@ -113,8 +117,7 @@ public struct Policy {
         "donate", "uninstall", "allow", "authorize", "grant", "deploy",
     ]
 
-    /// `consequential` is the planner's own warning. It can add a question but never remove one.
-    public func click(label: String, isTextInput: Bool = false, consequential: Bool = false, app: String) -> Verdict {
+    func baseClick(label: String, isTextInput: Bool, consequential: Bool, app: String) -> Verdict {
         let words = label.lowercased().split { !$0.isLetter }.map(String.init)
         if let hit = words.first(where: Policy.irreversibleWords.contains) {
             return .askClick("Click “\(label.prefix(80))” in \(app) (matches “\(hit)”)")
@@ -133,7 +136,7 @@ public struct Policy {
         return .allow
     }
 
-    public func typing(_ text: String, app: String, bundleID: String?) -> Verdict {
+    func baseTyping(_ text: String, app: String, bundleID: String?) -> Verdict {
         if isEditor(bundleID) { return .ask("Type into \(app), which can run commands") }
         if text.contains(where: \.isNewline) { return .ask("Type text with line breaks into \(app); this may send it") }
         return .allow
@@ -148,7 +151,7 @@ public struct Policy {
         "cmd+[", "cmd+]", "cmd+=", "cmd+-", "cmd+0", "cmd+,", "cmd+s",
     ]
 
-    public func key(_ combo: String, app: String, bundleID: String?, focusIsSearch: Bool, focusIsText: Bool = false) -> Verdict {
+    func baseKey(_ combo: String, app: String, bundleID: String?, focusIsSearch: Bool, focusIsText: Bool) -> Verdict {
         let parts = combo.lowercased().split(separator: "+").map(String.init)
         guard let key = parts.last else { return .deny("No key given") }
         if isEditor(bundleID) { return .ask("Press \(combo) in \(app), which can run commands") }
@@ -163,13 +166,13 @@ public struct Policy {
         return Policy.safeKeys.contains(normal) ? .allow : .ask("Press \(combo) in \(app)")
     }
 
-    public func url(_ string: String) -> (Verdict, URL?) {
+    func baseURL(_ string: String) -> (Verdict, URL?) {
         guard let url = URL(string: string), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = url.host, !host.isEmpty else { return (.deny("Only http and https links can be opened"), nil) }
         return (.ask("Open \(string)"), url)
     }
 
-    private func isEditor(_ id: String?) -> Bool {
+    func isEditor(_ id: String?) -> Bool {
         guard let id = id?.lowercased() else { return false }
         return Policy.editors.contains(where: id.hasPrefix)
     }

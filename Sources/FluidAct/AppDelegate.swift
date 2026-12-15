@@ -29,6 +29,11 @@ final class Model: ObservableObject {
     @Published var pending: Pending?
     @Published var missing: [String] = []
     @Published var preview = false
+    /// Routine actions run without asking.
+    @Published var yolo = false
+    /// Show the card that asks whether to turn that on.
+    @Published var confirmingYolo = false
+    var setYolo: (Bool) -> Void = { _ in }
     @Published var name = Config.defaultName
     @Published var naming = false
     /// Listening only for the wake phrase.
@@ -115,6 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var announceWhisper = false
     private let wake = WakeListener()
     private var wakeItem: NSMenuItem!
+    private var yoloItem: NSMenuItem!
     private var wakeOn = false
     private var wakePhrases: [String] = []
     private var screenLocked = false
@@ -154,6 +160,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let previewItem = menu.addItem(withTitle: "Preview Only", action: #selector(togglePreview), keyEquivalent: "")
         previewItem.target = self
         previewItem.state = model.preview ? .on : .off
+        yoloItem = menu.addItem(withTitle: "YOLO Mode", action: #selector(toggleYolo), keyEquivalent: "")
+        yoloItem.target = self
         menu.addItem(withTitle: "Change Name…", action: #selector(changeName), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Grant Permissions…", action: #selector(permissions), keyEquivalent: "").target = self
         menu.addItem(.separator())
@@ -205,6 +213,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             _ = stopKey.isReady
             tools.stopKeyReady = { stopKey.isReady }
             tools.previewOnly = model.preview
+            tools.yolo = config.yoloActive()
+            showYolo(tools.yolo)
+            // Turned on in the file but never confirmed here, so ask now. Turned off in the file, so ask again next time.
+            model.confirmingYolo = config.yoloMode && !tools.yolo
+            if !config.yoloMode { Config.yoloConfirmed = false }
+            model.setYolo = { [weak self] in self?.setYolo($0) }
             let server = try MCPServer(tools: tools)
             brain = Brain(config: config, server: server) { [weak self] event in
                 DispatchQueue.main.async {
@@ -526,6 +540,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tools?.previewOnly = model.preview
         item.state = model.preview ? .on : .off
         UserDefaults.standard.set(model.preview, forKey: "preview")
+    }
+
+    // MARK: YOLO mode
+
+    @objc private func toggleYolo() {
+        guard let tools else { return }
+        if tools.yolo { setYolo(false) } else { model.confirmingYolo = true; show() }
+    }
+
+    private func setYolo(_ on: Bool) {
+        // The tools can't click FluidAct anyway; this makes sure input they send can never confirm the card.
+        guard let tools, !on || !StopKey.sent(NSApp.currentEvent?.cgEvent) else { return }
+        model.confirmingYolo = false
+        if !on { tools.yolo = false; Config.yoloConfirmed = false; showYolo(false) }   // off even if saving fails
+        do {
+            var config = try Config.load()
+            config.yoloMode = on
+            try config.save()
+            if on { Config.yoloConfirmed = true; tools.yolo = true; showYolo(true) }
+        } catch { model.add(.error, "Could not save the setting: \(error.localizedDescription)") }
+    }
+
+    private func showYolo(_ on: Bool) {
+        model.yolo = on
+        yoloItem.state = on ? .on : .off
     }
 
     private func registerHotKey() {

@@ -20,6 +20,8 @@ public struct Config: Codable {
     public var codingAgent: String = "claude"
     /// Extra bundle identifiers FluidAct must never read or control.
     public var blockedApps: [String] = []
+    /// Run routine actions without asking. Has no effect until the user has also confirmed it in the panel.
+    public var yoloMode = false
 
     public init() {}
 
@@ -40,7 +42,15 @@ public struct Config: Codable {
         effort = try c.decodeIfPresent(String.self, forKey: .effort) ?? d.effort
         codingAgent = try c.decodeIfPresent(String.self, forKey: .codingAgent) ?? d.codingAgent
         blockedApps = try c.decodeIfPresent([String].self, forKey: .blockedApps) ?? d.blockedApps
+        yoloMode = try c.decodeIfPresent(Bool.self, forKey: .yoloMode) ?? d.yoloMode
     }
+
+    /// The user clicked Turn On in the panel. Kept outside config.json, so writing that file is not enough to turn YOLO mode on.
+    public static var yoloConfirmed: Bool {
+        get { UserDefaults.standard.bool(forKey: "yoloConfirmed") }
+        set { UserDefaults.standard.set(newValue, forKey: "yoloConfirmed") }
+    }
+    public func yoloActive(confirmed: Bool = Config.yoloConfirmed) -> Bool { yoloMode && confirmed }
 
     /// Settings, logs and the tool socket. Tests point this elsewhere.
     public static var home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".fluidact")

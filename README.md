@@ -25,14 +25,39 @@ On first launch, choose **Grant** and enable FluidAct under Accessibility and Sc
 
 - **Commands are sandboxed.** They can write only to project folders and caches, and can't use the internet, read common secrets (SSH keys, browser data, keychains) or control other apps. A command can ask for full access, which always needs a click.
 - **Some commands are refused outright,** such as `sudo`, wiping your home folder, or piping a download into a shell. This list is a backstop; the sandbox does the real work.
-- **Only simple reads in project folders run without asking.** Links, coding tasks, Return, paste, unfamiliar shortcuts, unlabelled or non-Latin buttons, and buttons like Send all ask.
+- **Only simple reads in project folders run without asking,** unless you turn on YOLO mode (below). Links, coding tasks, Return, paste, unfamiliar shortcuts, unlabelled or non-Latin buttons, and buttons like Send all ask.
 - **Hard-to-undo actions need a click,** not a spoken yes: deleting, paying, `git push`, full access. No answer within 2 minutes means no.
 - **Esc twice stops everything.** If FluidAct can't hear Esc, such as while a password field is active, it sends no input.
 - **Your input wins.** FluidAct waits while you use the Mac, and drops the rest of a batch if you click, type or scroll.
 - **Preview Only** in the menu makes FluidAct say what it would do without doing it.
 - Password managers, System Settings, terminals and FluidAct itself are blocked, and left out of screenshots.
 
-Limits: button checks rely on labels, so a misleading label can get past them. Sandboxed commands can still read most of your other files, and their output goes to the planner's model provider, as does what FluidAct reads from the screen. Coding agents use their own sandboxes.
+### YOLO mode
+
+Off by default. It runs routine actions without asking, and still asks about sensitive or destructive ones. Choose **YOLO Mode** in the menu and confirm in the panel, or set `"yoloMode": true` in the settings file, restart FluidAct and confirm. The panel shows a notice while it is on. Choose it again to turn it off.
+
+| | With YOLO mode on |
+| --- | --- |
+| **No longer asks** | Ordinary `https` pages and web searches. Paste, cut, formatting and word deletion in text fields. Closing, switching and reopening tabs. Return in a TextEdit, Notes, Pages or Word document. Clicking into text fields. |
+| | Sandboxed commands it knows can't delete or overwrite, such as `grep`, `find`, `git diff` and `git commit -m`. Also common builds and tests such as `swift build` and `npm test`, whose code could change or delete project files. |
+| | Coding tasks in project folders. |
+| **Still asks** | Deleting, overwriting, sending, posting, sharing, buying, installing, `git push`, force options and history rewriting. |
+| | Fields and buttons about passwords, accounts, security, privacy or payment. Some of these don't ask in normal mode. |
+| | Every full-access command, including builds, tests, `git fetch`, `git status` and plain reads. |
+| | Variables, substitutions, background jobs, writing to files with `>`, scripts, and programs it doesn't know. |
+| | Return anywhere else, typing in code editors, unfamiliar shortcuts, buttons without a readable label, links that aren't `https` or have a query or `#` part, and files whose names suggest secrets. |
+
+Everything refused in normal mode is still refused. Stopping, preview and the action log work as before, and the log marks each action that ran without asking because of this mode.
+
+The assistant can't turn it on. It can't click or type into FluidAct, its commands can't write the settings file, and coding tasks are refused in any folder that contains `~/.fluidact`, in either mode. Changing the file by any other route still needs your click in the panel.
+
+Coding tasks that start without asking ignore the project's own Claude Code or Codex settings, because hooks in them could run commands outside the sandbox. Claude Code is told to read `CLAUDE.md` or `AGENTS.md` instead.
+
+**The main risk:** a mistake, or an instruction hidden in a web page, can change files in your project folders without a question, including code, build scripts and Git settings. The sandbox limits what FluidAct's own commands can do with them. It does not protect you if you then allow a full-access command such as `swift build` or `git fetch`, or build or use Git there yourself. Even `git status` can run a program named in a project's Git settings. The question shows the command, not what changed, so review the changes first. Coding agents run outside FluidAct's sandbox and rely on their own. Leave this mode off when working with content you don't trust.
+
+### Limits
+
+Button checks rely on labels, so a misleading label can get past them. Sandboxed commands can still read most of your other files, and their output goes to the planner's model provider, as does what FluidAct reads from the screen. Coding agents use their own sandboxes.
 
 The stop-key check, preview mode, paste check and timeout rule were inspired by [Freefall](https://github.com/walidboulanouar/freefall) (MIT). No code was copied.
 

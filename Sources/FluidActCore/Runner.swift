@@ -73,16 +73,22 @@ public final class CodingJob {
         self.id = id; self.agent = agent; self.project = project; self.process = process
     }
 
-    static func arguments(agent: String, project: String, prompt: String) throws -> [String] {
+    /// `unasked` leaves out the project's own agent settings. Those can run commands outside the agent's sandbox,
+    /// and an earlier command or task may have written them.
+    static func arguments(agent: String, project: String, prompt: String, unasked: Bool = false) throws -> [String] {
         switch agent {
         case "codex":
-            return [try Env.find("codex"), "exec", "--skip-git-repo-check", "--ignore-user-config", "--sandbox", "workspace-write",
-                    "-C", project, "--", prompt]
+            let isolation = unasked ? ["--ignore-rules", "-c", "projects={\(Sandbox.quote(project))={trust_level=\"untrusted\"}}"] : []
+            return [try Env.find("codex"), "exec", "--skip-git-repo-check", "--ignore-user-config", "--sandbox", "workspace-write"]
+                + isolation + ["-C", project, "--", prompt]
         case "claude":
             // Shell commands run in Claude Code's OS sandbox; anything needing more is refused.
             let settings = #"{"sandbox":{"enabled":true,"failIfUnavailable":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}"#
-            return [try Env.find("claude"), "-p", "--permission-mode", "acceptEdits", "--settings", settings,
-                    "--setting-sources", "project", "--strict-mcp-config", "--output-format", "text", "--", prompt]
+            let sources = unasked
+                ? ["--setting-sources", "", "--append-system-prompt", "If this folder has a CLAUDE.md or AGENTS.md, read it first and follow its conventions."]
+                : ["--setting-sources", "project"]
+            return [try Env.find("claude"), "-p", "--permission-mode", "acceptEdits", "--settings", settings]
+                + sources + ["--strict-mcp-config", "--output-format", "text", "--", prompt]
         default: throw FluidActError("Unknown coding agent \(agent); use claude or codex")
         }
     }

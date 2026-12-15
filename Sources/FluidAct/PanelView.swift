@@ -17,6 +17,11 @@ struct PanelView: View {
             if model.preview {
                 Text("Preview only: \(model.name) says what it would do and changes nothing.").font(.caption).frame(maxWidth: .infinity, alignment: .leading)
             }
+            if model.yolo {
+                Label("YOLO mode: routine actions run without asking", systemImage: "bolt.fill")
+                    .font(.caption).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if model.confirmingYolo { yoloCard }
             if let status = model.whisperStatus {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(status).font(.caption).fixedSize(horizontal: false, vertical: true)
@@ -90,6 +95,26 @@ struct PanelView: View {
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    // No keyboard shortcuts, like approvals: turning this on must be a deliberate click.
+    private var yoloCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Turn on YOLO mode?").fontWeight(.semibold)
+            Text("\(model.name) will no longer ask before opening ordinary web pages, pasting, using common shortcuts, running everyday commands in the sandbox, or letting a coding agent edit your project folders.")
+                .font(.caption)
+            Text("It can change code and Git settings in your project folders without asking. Review them before you allow a full-access command or run the project yourself, because the sandbox won't contain them then.")
+                .font(.caption).foregroundStyle(.orange)
+            Text("It still asks before every full-access command, and before deleting, sending, sharing, buying, installing, git push, changing accounts or passwords, and anything it can't judge. Its checks can miss things.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Button("Turn On") { model.setYolo(true) }
+                Button("Cancel") { model.setYolo(false) }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10).background(.orange.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private func send() {
