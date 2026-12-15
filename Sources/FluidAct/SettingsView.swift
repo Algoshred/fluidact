@@ -77,9 +77,13 @@ struct SettingsView: View {
         } footer: { note("Changing the name starts a new conversation, and turns “Hey \(model.name)” off until you teach the new one.") }
         .onAppear { name = model.name }
         Section { Toggle("Open FluidAct when you log in", isOn: Binding { model.opensAtLogin } set: { model.setOpensAtLogin($0) }) }
-        Section("Permissions") {
+        Section {
             permission("Accessibility", "To read windows, click and type")
             permission("Screen Recording", "To take screenshots. Reopen FluidAct after allowing it")
+        } header: { Text("Permissions") } footer: {
+            if model.missing.contains("Screen Recording") {
+                note("Allow… opens System Settings. If FluidAct is already listed there but still shows Allow…, select it, click −, then reopen FluidAct and click Allow… again. This can happen after rebuilding FluidAct without a signing certificate.")
+            }
         }
         Section("Shortcuts") {
             LabeledContent("Show or hide", value: "⌥Space")

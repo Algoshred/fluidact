@@ -35,7 +35,18 @@ public final class Mac {
         if !canControl {
             AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
         }
-        if !canSee { CGRequestScreenCaptureAccess() }
+        if !canSee {
+            // macOS shows this prompt once per app signature. After a denial, or after a rebuild with a new
+            // ad-hoc signature, it does nothing, so always take the user to the right page as well.
+            CGRequestScreenCaptureAccess()
+            openScreenRecordingSettings()
+        }
+    }
+
+    public static func openScreenRecordingSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     func requireControl() throws {
