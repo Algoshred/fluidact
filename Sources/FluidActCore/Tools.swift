@@ -18,6 +18,7 @@ public final class Tools {
     private var rules: Policy
     private var policy: Policy { lock.withLock { rules } }
     private let mac = Mac()
+    private let data = AppData()
     private let approver: Approver
     private let lock = NSLock()
     private var epoch = 0
@@ -130,6 +131,21 @@ public final class Tools {
                         "text": p("string", "type_text"), "key": p("string", "press_key"),
                         "direction": ["type": "string", "enum": ["up", "down", "left", "right"]] as JSON,
                         "amount": p("integer", "scroll: lines"), "seconds": p("number", "wait")] as JSON] as JSON]], ["steps"]),
+            tool("choose_menu", "Choose a command from the front app's menu bar, such as File > New Note. Usually faster than clicking in the window. Give just a menu's name, such as Format, to list its commands with their shortcuts. Returns the updated window, or the list.",
+                 ["path": p("string", "Menu titles joined with >, such as Format > Font > Bold")], ["path"]),
+            tool("calendar_events", "List Calendar events in a time range, from every calendar. Much faster than reading the Calendar window.",
+                 ["from": p("string", "Local start, such as 2026-12-16T00:00"), "to": p("string", "Local end"), "search": p("string", "Only events whose title, place or notes contain this")], ["from", "to"]),
+            tool("add_calendar_event", "Add an event to Calendar. Faster and more reliable than using the Calendar window.",
+                 ["title": p("string", "Title"), "start": p("string", "Local start, such as 2026-12-16T13:00, or a date for an all-day event"),
+                  "end": p("string", "Local end; default one hour after the start"), "location": p("string", "Place"), "notes": p("string", "Notes"),
+                  "calendar": p("string", "Calendar name; default the user's default")], ["title", "start"]),
+            tool("reminders", "List reminders, open ones unless completed is true.",
+                 ["list": p("string", "Only this list"), "completed": p("boolean", "Reminders completed in the last 30 days instead")]),
+            tool("add_reminder", "Add a reminder to Reminders.",
+                 ["title": p("string", "Title"), "due": p("string", "Local due time, such as 2026-12-16T09:00, or a date"), "list": p("string", "List name"), "notes": p("string", "Notes")], ["title"]),
+            tool("find_contact", "Look up people in Contacts by name: phone numbers and email addresses.", ["name": p("string", "Name or part of it")], ["name"]),
+            tool("add_note", "Add a note to Notes.", ["title": p("string", "Title"), "body": p("string", "Text, with line breaks")], ["title", "body"]),
+            tool("find_notes", "Find notes in Notes by title, or else by text. Returns up to 10, with the start of each.", ["text": p("string", "Words to look for")], ["text"]),
             tool("wait", "Wait for something to load, then read the window.", ["seconds": p("number", "Up to 10")], ["seconds"]),
             tool("run_command", "Run a zsh command in a project folder. It is sandboxed: it can write only to project folders, has no internet, and can never read browser profiles, mail, messages, keychains or other apps' private data, so use the screen for those. Do not use it for coding work.",
                  ["command": p("string", "Command"), "directory": p("string", "Working folder; defaults to the first project folder"),
@@ -146,16 +162,17 @@ public final class Tools {
 
     public func call(_ name: String, _ args: JSON, epoch e: Int) async -> ToolResult {
         guard e == currentEpoch else { return .text("Stopped by the user", error: true) }
-        if previewOnly, !["look", "screenshot", "wait", "coding_task_status", "stop_coding_task"].contains(name) {
+        if previewOnly, !["look", "screenshot", "wait", "coding_task_status", "stop_coding_task", "choose_menu"].contains(name) {
             onActivity?("Would do: " + Tools.describe(name, args))
             audit(name, args, outcome: "preview")
             return .text("Preview mode is on, so this was NOT done. Tell the user what you would do, without claiming it happened.")
         }
         onActivity?(Tools.describe(name, args))
         var result: ToolResult
+        let started = Date()
         do { result = try await run(name, args, e) }
         catch { result = .text(error.localizedDescription, error: true) }
-        audit(name, args, outcome: result.isError ? "failed" : "done")
+        audit(name, args, outcome: result.isError ? "failed" : "done", ms: Int(Date().timeIntervalSince(started) * 1000))
         return result
     }
 
@@ -168,6 +185,14 @@ public final class Tools {
         case "click": return "Clicking"
         case "type_text": return "Typing"
         case "press_key": return "Pressing \(a["key"] ?? "key")"
+        case "calendar_events": return "Checking Calendar"
+        case "add_calendar_event": return "Adding “\(a["title"] ?? "an event")” to Calendar"
+        case "reminders": return "Checking Reminders"
+        case "add_reminder": return "Adding the reminder “\(a["title"] ?? "")”"
+        case "find_contact": return "Looking up \(a["name"] ?? "a contact") in Contacts"
+        case "add_note": return "Adding the note “\(a["title"] ?? "")”"
+        case "find_notes": return "Searching Notes for “\(a["text"] ?? "")”"
+        case "choose_menu": return "Choosing \(a["path"] ?? "a menu command")"
         case "do_steps": return "Doing \((a["steps"] as? [Any])?.count ?? 0) steps"
         case "run_command": return "$ \(a["command"] ?? "")"
         case "start_coding_task": return "Starting coding task in \(a["project"] ?? "?")"
@@ -205,9 +230,28 @@ public final class Tools {
         return app
     }
 
-    private func settled(_ e: Int, _ done: String, delay: UInt64 = 300) async throws -> ToolResult {
-        try await Task.sleep(nanoseconds: delay * 1_000_000)
-        try check(e)
+    /// Reads the window once it has stopped changing. `delay` is how long the app usually needs: this waits
+    /// at least half of it, returns once two readings 120 ms apart match, and gives up waiting at three times it.
+    /// `pid` is the app expected in front, such as one just opened, and `before` a reading from before the action
+    /// that doesn't count as settled, such as the previous page while a link loads.
+    private func settled(_ e: Int, _ done: String, delay: UInt64 = 300, pid: pid_t? = nil, before: String? = nil) async throws -> ToolResult {
+        func read() -> String? {
+            guard let app = try? usableFrontApp(), pid == nil || app.processIdentifier == pid else { return nil }
+            let text = try? mac.snapshot(app)
+            // An app that is still opening has no window yet; that isn't settled.
+            return text.flatMap { $0.contains("has no readable window") || $0.contains("few readable elements") ? nil : $0 }
+        }
+        var waited = max(delay / 2, 100), last: String?
+        try await Task.sleep(nanoseconds: waited * 1_000_000)
+        while true {
+            try check(e)
+            let now = read()
+            if let now, now == last, now != before { return .text("\(done)\n\n" + now) }
+            if waited >= delay * 3 { break }
+            last = now
+            try await Task.sleep(nanoseconds: 120_000_000)
+            waited += 120
+        }
         // The action already happened, so failing to read the window is not a failed action.
         do { return .text("\(done)\n\n" + (try mac.snapshot(usableFrontApp()))) }
         catch { return .text("\(done)\n\nCould not read the window: \(error.localizedDescription)") }
@@ -326,6 +370,43 @@ public final class Tools {
         }
     }
 
+    /// Calendar, Reminders, Contacts and Notes. Reading is like looking at their windows; adding asks outside YOLO mode.
+    private func appData(_ name: String, _ a: JSON, _ e: Int) async throws -> String {
+        func string(_ k: String) throws -> String {
+            guard let s = a[k] as? String, !s.trimmingCharacters(in: .whitespaces).isEmpty else { throw FluidActError("Missing \(k)") }
+            return s
+        }
+        func optional(_ k: String) -> String? { (a[k] as? String).flatMap { $0.isEmpty ? nil : $0 } }
+        let app = ["calendar_events": "calendar", "add_calendar_event": "calendar", "reminders": "reminders", "add_reminder": "reminders",
+                   "find_contact": "contacts", "add_note": "notes", "find_notes": "notes"][name]!
+        if policy.isBlocked(app: AppData.apps[app]) { throw FluidActError("\(app.capitalized) is blocked. FluidAct cannot read or change it.") }
+        func date(_ k: String) throws -> Date {
+            guard let d = AppData.date(try string(k)) else { throw FluidActError("Couldn't read \(k) “\(a[k] ?? "")”. Use a form like 2026-12-16T13:00.") }
+            return d.date
+        }
+        switch name {
+        case "calendar_events": return try await data.listEvents(from: try date("from"), to: try date("to"), search: optional("search"))
+        case "reminders": return try await data.listReminders(list: optional("list"), done: a["completed"] as? Bool ?? false)
+        case "find_contact": return try await data.findContacts(try string("name"))
+        case "find_notes": return try await data.findNotes(try string("text"))
+        case "add_calendar_event":
+            let title = try string("title"), start = try string("start")
+            let when = AppData.date(start).map { AppData.show($0.date, allDay: $0.allDay) } ?? start
+            try await gate(policy.add("Add “\(title.prefix(80))” to Calendar on \(when)"),
+                           detail: [title, when, optional("location"), optional("notes")].compactMap { $0 }.joined(separator: "\n"), e)
+            return try await data.addEvent(title: title, start: start, end: optional("end"), location: optional("location"), notes: optional("notes"), calendar: optional("calendar"))
+        case "add_reminder":
+            let title = try string("title")
+            try await gate(policy.add("Add the reminder “\(title.prefix(80))”"), detail: [title, optional("due"), optional("notes")].compactMap { $0 }.joined(separator: "\n"), e)
+            return try await data.addReminder(title: title, due: optional("due"), list: optional("list"), notes: optional("notes"))
+        case "add_note":
+            let title = try string("title"), body = a["body"] as? String ?? ""
+            try await gate(policy.add("Add the note “\(title.prefix(80))” to Notes"), detail: "\(title)\n\n\(body.prefix(600))", e)
+            return try await data.addNote(title: title, body: body)
+        default: throw FluidActError("Unknown tool \(name)")
+        }
+    }
+
     private func run(_ name: String, _ a: JSON, _ e: Int) async throws -> ToolResult {
         func string(_ k: String) throws -> String {
             guard let s = a[k] as? String, !s.isEmpty else { throw FluidActError("Missing \(k)") }
@@ -344,20 +425,43 @@ public final class Tools {
             let wanted = try string("name")
             guard let url = Mac.findApp(wanted) else { throw FluidActError("No app named \(wanted)") }
             if policy.isBlocked(app: Bundle(url: url)?.bundleIdentifier) { throw FluidActError("\(wanted) is blocked") }
-            _ = try await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
-            return try await settled(e, "Opened \(url.deletingPathExtension().lastPathComponent)", delay: 900)
+            let opened = try await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+            return try await settled(e, "Opened \(url.deletingPathExtension().lastPathComponent)", delay: 900, pid: opened.processIdentifier)
 
         case "open_url":
             let (verdict, url) = policy.url(try string("url"))
             // "Allow for session" covers one site, not all links.
             try await gate(verdict, key: "url:\(url?.host ?? "")", detail: "Allowing for the session covers \(url?.host ?? "this site")", e)
             guard let url else { throw FluidActError("Bad link") }
+            let before = try? mac.snapshot(usableFrontApp())
             _ = try await NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration())
-            return try await settled(e, "Opened \(url.absoluteString)", delay: 1500)
+            return try await settled(e, "Opened \(url.absoluteString)", delay: 1500, before: before)
 
         case "click", "type_text", "press_key", "scroll", "wait":
             let (done, delay) = try await act(name, a, e)
             return try await settled(e, done, delay: delay)
+
+        case "calendar_events", "add_calendar_event", "reminders", "add_reminder", "find_contact", "add_note", "find_notes":
+            return .text(try await appData(name, a, e))
+
+        case "choose_menu":
+            let path = try string("path").split(separator: ">").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            try mac.requireControl()
+            let app = try usableFrontApp()
+            switch try mac.menuTarget(app, path: path) {
+            case .menu(let title, let items):
+                return .text(items.isEmpty ? "\(title) has no commands" : "\(title):\n" + items.joined(separator: "\n"))
+            case .command(let item, let title):
+                if previewOnly {
+                    onActivity?("Would do: Choosing \(path.joined(separator: " > "))")
+                    audit(name, a, outcome: "preview")
+                    return .text("Preview mode is on, so this was NOT done. Tell the user what you would do, without claiming it happened.")
+                }
+                try await gate(policy.menu(title, app: app.localizedName ?? "the app"), detail: path.joined(separator: " > "), e)
+                try await ready(e, expecting: app.processIdentifier)
+                try mac.press(item)
+                return try await settled(e, "Chose \(path.joined(separator: " > "))", delay: 400)
+            }
 
         case "do_steps":
             let steps = try Tools.steps(a)
@@ -460,7 +564,7 @@ public final class Tools {
     }
 
     /// Local action history. Typed text is not recorded, only its length.
-    private func audit(_ name: String, _ args: JSON, outcome: String) {
+    private func audit(_ name: String, _ args: JSON, outcome: String, ms: Int? = nil) {
         func redact(_ a: JSON) -> JSON {
             var a = a
             if let t = a["text"] as? String { a["text"] = "(\(t.count) characters)" }
@@ -468,7 +572,8 @@ public final class Tools {
         }
         var args = redact(args)
         if let steps = args["steps"] as? [JSON] { args["steps"] = steps.map(redact) }
-        let entry: JSON = ["time": ISO8601DateFormatter().string(from: Date()), "tool": name, "args": args, "outcome": outcome]
+        var entry: JSON = ["time": ISO8601DateFormatter().string(from: Date()), "tool": name, "args": args, "outcome": outcome]
+        if let ms { entry["ms"] = ms }   // how long the action took; the gaps between entries are the AI deciding
         guard var line = try? JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys, .withoutEscapingSlashes]) else { return }
         line.append(10)
         let file = Config.home.appendingPathComponent("audit.jsonl")

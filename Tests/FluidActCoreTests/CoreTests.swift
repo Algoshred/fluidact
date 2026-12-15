@@ -425,19 +425,25 @@ final class CoreTests: XCTestCase {
     func testYoloClicks() {
         let p = yolo(), normal = Policy(config: config)
         for l in ["Multiply", "Next", "Réglages"] { XCTAssertEqual(p.click(label: l, app: "A"), .allow, l) }
-        for l in ["Send", "Delete", "Post", "Share", "Buy now", "Pay", "Install", "Publish", "Change password", "Privacy", "Account", "Update", "Log out", "", "Отправить"] {
+        for l in ["Send", "Delete", "Post", "Share", "Buy now", "Pay", "Install", "Publish", "Change password", "Privacy", "Account", "Update", "Log out", "Отправить"] {
             XCTAssertTrue(asks(p.click(label: l, app: "A")), l)
         }
         XCTAssertTrue(needsClick(p.click(label: "Delete", app: "A")))
         XCTAssertTrue(unasked(p.click(label: "Notes please send the order", isTextInput: true, app: "A")))
         for l in ["Password", "Card number", "API key"] { XCTAssertTrue(asks(p.click(label: l, isTextInput: true, app: "A")), l) }
-        // The planner's flag only ever adds a question, in either mode.
-        for policy in [p, normal] {
-            for l in ["Next", "Send", "Delete", "", "Password"] {
-                for text in [true, false] { XCTAssertTrue(asks(policy.click(label: l, isTextInput: text, consequential: true, app: "A")), l) }
-                XCTAssertEqual(asks(policy.click(label: l, consequential: false, app: "A")), asks(policy.click(label: l, app: "A")), l)
-            }
+        // YOLO mode trusts unlabelled clicks, and the planner's own warning on a label it can check.
+        XCTAssertTrue(unasked(p.click(label: "", app: "A")))
+        XCTAssertTrue(unasked(p.click(label: "Take Photo", consequential: true, app: "A")))
+        XCTAssertTrue(asks(p.click(label: "", consequential: true, app: "A")))
+        for l in ["Send", "Delete", "Password", "Отправить"] {
+            for text in [true, false] { XCTAssertTrue(asks(p.click(label: l, isTextInput: text, consequential: true, app: "A")), l) }
         }
+        // In normal mode the planner's flag only ever adds a question.
+        for l in ["Next", "Send", "Delete", "", "Password"] {
+            for text in [true, false] { XCTAssertTrue(asks(normal.click(label: l, isTextInput: text, consequential: true, app: "A")), l) }
+            XCTAssertEqual(asks(normal.click(label: l, consequential: false, app: "A")), asks(normal.click(label: l, app: "A")), l)
+        }
+        XCTAssertTrue(asks(normal.click(label: "", app: "A")))
     }
 
     func testYoloTypingAndKeys() {
@@ -451,9 +457,9 @@ final class CoreTests: XCTestCase {
         func key(_ k: String, _ id: String = "x", search: Bool = false, text: Bool = true, multiline: Bool = false, field: String = "") -> Verdict {
             p.key(k, app: "A", bundleID: id, focusIsSearch: search, focusIsText: text, multiline: multiline, field: field)
         }
-        for k in ["cmd+v", "cmd+w", "cmd+shift+t", "option+delete", "cmd+3"] { XCTAssertTrue(unasked(key(k)), k); XCTAssertTrue(asks(key(k, code)), k) }
+        for k in ["cmd+v", "cmd+w", "cmd+q", "cmd+shift+t", "option+delete", "cmd+3"] { XCTAssertTrue(unasked(key(k)), k); XCTAssertTrue(asks(key(k, code)), k) }
         XCTAssertTrue(unasked(key("return", notes, multiline: true)))
-        for k in ["return", "cmd+return", "shift+return", "cmd+shift+d", "cmd+q", "cmd+delete", "option+space", "ctrl+x"] { XCTAssertTrue(asks(key(k)), k) }
+        for k in ["return", "cmd+return", "shift+return", "cmd+shift+d", "cmd+delete", "option+space", "ctrl+x"] { XCTAssertTrue(asks(key(k)), k) }
         for k in ["cmd+v", "delete", "space", "e", "return"] { XCTAssertTrue(asks(key(k, text: false)), k) }
         for k in ["e", "cmd+v", "delete"] { XCTAssertTrue(asks(key(k, field: "Password")), k) }
         XCTAssertEqual(key("return", search: true, field: "Address and search bar"), .allow)

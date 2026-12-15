@@ -33,6 +33,54 @@ import SwiftUI
     print("checks finished: \(finished) of 20")
 }
 
+/// `FluidAct --look-stats <app>`: reads an app's window as the look tool does, and prints only counts and timing.
+@MainActor func lookStats(_ name: String) {
+    setlinebuf(stdout)
+    guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name }) else { print("not running"); return }
+    let mac = Mac()
+    // Every element's role in the focused window, breadth first, without any text.
+    func census() -> String {
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        var w: CFTypeRef?
+        AXUIElementCopyAttributeValue(root, kAXFocusedWindowAttribute as CFString, &w)
+        guard let w else { return "no window" }
+        var queue = [w as! AXUIElement], roles: [String: Int] = [:], n = 0, webDepth = -1
+        var depthOf = [0]
+        while !queue.isEmpty, n < 20000 {
+            let e = queue.removeFirst(), d = depthOf.removeFirst(); n += 1
+            var r: CFTypeRef?; AXUIElementCopyAttributeValue(e, kAXRoleAttribute as CFString, &r)
+            let role = r as? String ?? "?"; roles[role, default: 0] += 1
+            if role == "AXWebArea", webDepth < 0 { webDepth = d }
+            var c: CFTypeRef?; AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &c)
+            for child in (c as? [AXUIElement]) ?? [] { queue.append(child); depthOf.append(d + 1) }
+        }
+        return "\(n) elements, first web area at depth \(webDepth): " + roles.sorted { $0.value > $1.value }.prefix(12).map { "\($0.key) \($0.value)" }.joined(separator: ", ")
+    }
+    for round in 1...3 {
+        if round > 1 { RunLoop.main.run(until: Date().addingTimeInterval(1.5)) }
+        print("  census:", census())
+        let start = Date()
+        let text = (try? mac.snapshot(app)) ?? "failed"
+        let lines = text.split(separator: "\n")
+        var roles: [String: Int] = [:]
+        for l in lines where l.hasPrefix("[") { roles[String(l.split(separator: " ").dropFirst().first ?? ""), default: 0] += 1 }
+        print("round \(round): \(Int(Date().timeIntervalSince(start) * 1000)) ms, \(lines.count) lines, cut short: \(text.contains("cut short")), few: \(text.contains("few readable"))")
+        print("  roles:", roles.sorted { $0.value > $1.value }.prefix(10).map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+    }
+}
+
+/// `FluidAct --menu <app> <path>`: lists a menu as choose_menu would, without choosing anything.
+@MainActor func menuStats(_ name: String, _ path: String) {
+    guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name }) else { print("not running"); return }
+    let parts = path.split(separator: ">").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    do {
+        switch try Mac().menuTarget(app, path: parts) {
+        case .menu(let title, let items): print("\(title):\n" + items.joined(separator: "\n"))
+        case .command(_, let title): print("would choose: \(title)")
+        }
+    } catch { print("error:", error.localizedDescription) }
+}
+
 /// `FluidAct --render <folder>`: draws each screen to a picture, to check the design without opening the app.
 @MainActor func renderScreens(_ folder: String) {
     func picture<V: View>(_ name: String, _ size: NSSize, dark: Bool, _ view: V) {

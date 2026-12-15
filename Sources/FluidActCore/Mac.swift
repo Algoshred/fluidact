@@ -20,6 +20,8 @@ public final class Mac {
     private var ids: [Key: Int] = [:]
     private var elements: [Int: AXUIElement] = [:]
     private var nextID = 1
+    /// Browsers already asked to expose their pages.
+    private var pagesOn = Set<pid_t>()
     private var shot: (frame: CGRect, scale: CGFloat, taken: Date, pid: pid_t?)?
     private let source: CGEventSource? = {
         let s = CGEventSource(stateID: .combinedSessionState)
@@ -109,28 +111,44 @@ public final class Mac {
     ]
 
     /// Text outline of the app's focused window. Element numbers stay stable between snapshots.
-    func snapshot(_ app: NSRunningApplication, limit: Int = 350) throws -> String {
+    /// Lines of plain text in one reading of a window.
+    static let textLimit = 120
+
+    static let chromium: Set<String> = ["com.google.chrome", "com.google.chrome.beta", "com.google.chrome.canary", "com.brave.browser",
+                                        "com.microsoft.edgemac", "company.thebrowser.browser", "com.vivaldi.vivaldi", "com.operasoftware.opera"]
+
+    public func snapshot(_ app: NSRunningApplication, limit: Int = 350) throws -> String {
         try requireControl()
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 1)
         // Chromium and Electron only build their tree when asked.
         AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        // Chrome and other Chromium browsers expose web pages only to assistive apps, which set this.
+        if Mac.chromium.contains(app.bundleIdentifier?.lowercased() ?? "") {
+            AXUIElementSetAttributeValue(root, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+            // The first time, Chrome takes a moment to build the page's elements.
+            if !pagesOn.contains(app.processIdentifier) { pagesOn.insert(app.processIdentifier); usleep(600_000) }
+        }
         guard let window = attribute(root, kAXFocusedWindowAttribute) ?? attribute(root, kAXMainWindowAttribute),
               let top = node(window) else {
             return "\(app.localizedName ?? "App") has no readable window. Take a screenshot instead."
         }
         var lines = ["App: \(app.localizedName ?? "?")  Window: \(top.label)"]
-        var visited = 0, seen = Set<Int>(), truncated = false
+        var visited = 0, seen = Set<Int>(), truncated = false, texts = 0, textCut = false
         let deadline = Date().addingTimeInterval(2.5)
 
-        func visit(_ e: AXUIElement, _ depth: Int) {
+        // `parent` is the enclosing element's text: a link's text is usually repeated in a text element inside it.
+        func visit(_ e: AXUIElement, _ depth: Int, _ parent: String = "") {
             visited += 1
             if lines.count >= limit || visited > 4000 || Date() > deadline || depth > 60 { truncated = true; return }
             guard let n = node(e) else { return }
             if n.frame.width > 0, n.frame.height > 0, !n.frame.intersects(top.frame) { return }
             let text = n.label.isEmpty ? n.value : n.label
             let control = !["AXStaticText", "AXImage", "AXCell", "AXRow", "AXHeading"].contains(n.role)
-            if Mac.shown.contains(n.role), n.frame.width > 0, control || !text.isEmpty {
+            // Plain text is capped, so a long page or a busy calendar doesn't push the controls out of the list.
+            let repeated = !control && text == parent
+            if !control, !repeated, !text.isEmpty, Mac.shown.contains(n.role) { texts += 1; if texts > Mac.textLimit { textCut = true } }
+            if Mac.shown.contains(n.role), n.frame.width > 0, control || !text.isEmpty, !repeated, control || texts <= Mac.textLimit {
                 let i = id(for: e); seen.insert(i)
                 var line = "[\(i)] \(n.role.dropFirst(2)) \(Mac.quote(text))"
                 if !n.label.isEmpty, !n.value.isEmpty, n.value != n.label { line += " value=\(Mac.quote(n.value))" }
@@ -139,12 +157,13 @@ public final class Mac {
                 lines.append(line)
             }
             if n.role == "AXButton" || n.role == "AXStaticText" { return }
-            for c in n.children { visit(c, depth + 1) }
+            for c in n.children { visit(c, depth + 1, text.isEmpty ? parent : text) }
         }
         for c in top.children { visit(c, 0) }
         elements = elements.filter { seen.contains($0.key) }
         ids = ids.filter { seen.contains($0.value) }
         if truncated { lines.append("[list cut short; scroll or take a screenshot to see more]") }
+        else if textCut { lines.append("[more text not shown; scroll, or take a screenshot to read it]") }
         if lines.count < 4 { lines.append("[few readable elements; a screenshot will show more]") }
         return lines.joined(separator: "\n")
     }
@@ -244,6 +263,79 @@ public final class Mac {
             queue += n.children
         }
         return found
+    }
+
+    // MARK: Menus
+
+    public enum MenuTarget {
+        /// A menu, with its commands, one per line.
+        case menu(title: String, items: [String])
+        case command(AXUIElement, title: String)
+    }
+
+    /// How menu titles are compared: "Save As…" and "save as" are the same.
+    static func menuKey(_ s: String) -> String {
+        s.lowercased().replacingOccurrences(of: "…", with: "").replacingOccurrences(of: "...", with: "").trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The exact title, or else the only one that starts with what was asked for.
+    static func pick(_ wanted: String, from titles: [String]) -> Int? {
+        let w = menuKey(wanted), keys = titles.map(menuKey)
+        if let i = keys.firstIndex(of: w) { return i }
+        let starts = keys.indices.filter { keys[$0].hasPrefix(w) }
+        return starts.count == 1 ? starts[0] : nil
+    }
+
+    /// Finds a menu or command in the app's menu bar by its titles. The Apple menu is never reachable.
+    public func menuTarget(_ app: NSRunningApplication, path: [String]) throws -> MenuTarget {
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(root, 1)
+        guard let bar = attribute(root, kAXMenuBarAttribute), let barNode = node(bar) else { throw FluidActError("\(app.localizedName ?? "This app") has no menu bar") }
+        var items = Array(barNode.children.dropFirst())   // the first is the Apple menu
+        var where_ = app.localizedName ?? "Menu bar", element: AXUIElement?
+        for (depth, wanted) in path.enumerated() {
+            let nodes = items.map { (e: $0, n: node($0)) }
+            let titles = nodes.map { $0.n?.label ?? "" }
+            guard let i = Mac.pick(wanted, from: titles) else {
+                throw FluidActError("No “\(wanted)” in \(where_). It has: \(titles.filter { !$0.isEmpty }.joined(separator: ", "))")
+            }
+            element = nodes[i].e
+            where_ = titles[i]
+            // A menu's commands are in the one menu inside it.
+            let sub = nodes[i].n?.children.first.flatMap { node($0)?.role == "AXMenu" ? $0 : nil }
+            if let sub {
+                items = node(sub)?.children ?? []
+            } else if depth < path.count - 1 {
+                throw FluidActError("“\(where_)” has no submenu")
+            } else {
+                items = []
+            }
+        }
+        guard let element, !path.isEmpty, items.isEmpty else {
+            let lines = items.compactMap { e -> String? in
+                guard let n = node(e), !n.label.isEmpty else { return nil }
+                var line = n.label
+                if let key = shortcut(e) { line += "  \(key)" }
+                if n.children.contains(where: { node($0)?.role == "AXMenu" }) { line += "  ›" }
+                if !n.enabled { line += "  (disabled)" }
+                return line
+            }
+            return .menu(title: where_, items: lines)
+        }
+        guard node(element)?.enabled != false else { throw FluidActError("“\(where_)” is disabled right now") }
+        return .command(element, title: where_)
+    }
+
+    private func shortcut(_ e: AXUIElement) -> String? {
+        var c: CFTypeRef?, m: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(e, kAXMenuItemCmdCharAttribute as CFString, &c) == .success, let char = c as? String, !char.isEmpty else { return nil }
+        AXUIElementCopyAttributeValue(e, kAXMenuItemCmdModifiersAttribute as CFString, &m)
+        let mods = (m as? Int) ?? 0
+        return (mods & 4 != 0 ? "⌃" : "") + (mods & 2 != 0 ? "⌥" : "") + (mods & 1 != 0 ? "⇧" : "") + (mods & 8 == 0 ? "⌘" : "") + char
+    }
+
+    func press(_ e: AXUIElement) throws {
+        guard AXUIElementPerformAction(e, kAXPressAction as CFString) == .success else { throw FluidActError("The menu command didn't respond") }
     }
 
     struct Focus { var isSearch = false, isText = false, isMultiline = false, label = "" }
