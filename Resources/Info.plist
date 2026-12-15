@@ -11,4 +11,6 @@
 <key>NSMicrophoneUsageDescription</key><string>FluidAct listens when you press its talk key or microphone button, and for its name if you turn that on.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>FluidAct turns your speech into text on this Mac.</string>
 <key>LSUIElement</key><true/>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>NSHumanReadableCopyright</key><string>Copyright © 2026 Algoshred Technologies Private Limited. Apache License 2.0.</string>
 </dict></plist>

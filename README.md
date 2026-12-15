@@ -1,18 +1,82 @@
-# FluidAct
+<p align="center"><img src="docs/images/icon.png" width="128" alt=""></p>
 
-An open-source voice assistant for macOS, from the makers of [FluidGrids](https://fluidgrids.ai). It controls apps, runs terminal commands and delegates coding to Claude Code or Codex.
+<h1 align="center">FluidAct</h1>
 
-    ./scripts/build.sh
-    open dist/FluidAct.app
+<p align="center">An open-source voice assistant for macOS that uses your apps, runs terminal commands and hands coding work to Claude Code or Codex.<br>From the makers of <a href="https://fluidgrids.ai">FluidGrids</a>.</p>
 
-On first launch, choose **Grant** and enable FluidAct under Accessibility and Screen Recording. Restart FluidAct after enabling Screen Recording.
+<p align="center"><img src="docs/images/welcome-dark.png" width="340" alt="The FluidAct panel, ready for a request"> <img src="docs/images/approval.png" width="340" alt="FluidAct asking before running a command with full access"></p>
+
+You give your assistant a name, then ask it to do things, by typing or by saying "Hey" and its name:
+
+- "Open Calculator and work out 18% of 2,450"
+- "Find the email from Priya about the invoice and open the PDF"
+- "Which of my projects did I change today?"
+- "Fix the failing test in my website project"
+
+It reads the screen through macOS Accessibility, clicks and types like you would, runs commands in a sandbox, and asks you before anything risky. Speech is recognised on your Mac.
+
+> **Early software.** FluidAct controls your Mac. Its safety rules catch a lot, but not everything: read [Safety](#safety) before you use it with anything important.
+
+## Requirements
+
+- macOS 14 Sonoma or later
+- Xcode 15 or later, or its command line tools (`xcode-select --install`), to build it
+- One of: a ChatGPT Plus or Pro account, a Claude API key, or Claude Code installed on your Mac
+- For coding tasks: Claude Code or Codex, installed and signed in
+
+## Install
+
+### Ask your coding agent
+
+If you use Claude Code, Codex or another coding agent, paste this into it:
+
+```text
+Install FluidAct, a macOS voice assistant, from https://github.com/algoshred/fluidact.
+
+1. Check that this Mac runs macOS 14 or later and that `swift --version` works.
+   If Swift is missing, tell me to run `xcode-select --install` and stop.
+2. Clone the repository into ~/Developer/fluidact, unless I name another folder.
+3. Run `swift test` in it, then `scripts/build.sh --install`.
+4. Open /Applications/FluidAct.app.
+5. Tell me what to do next: allow Accessibility and Screen Recording when asked,
+   allow the microphone and speech recognition when I first talk to it,
+   and choose an AI in Settings > AI.
+
+Don't change any code, don't use sudo, and stop and tell me if a step fails.
+```
+
+### Or build it yourself
+
+```sh
+git clone https://github.com/algoshred/fluidact.git
+cd fluidact
+scripts/build.sh --install
+open /Applications/FluidAct.app
+```
+
+`scripts/build.sh` on its own builds `dist/FluidAct.app` without installing it. If you have an Apple Development certificate, the build is signed with it and macOS keeps FluidAct's permissions between builds; otherwise you may have to allow them again after each build.
+
+## First steps
+
+1. **Name it.** FluidAct asks what to call your assistant. The default is Barnaby.
+2. **Allow access.** Click **Allow** in the panel and turn on FluidAct under **Accessibility** and **Screen Recording** in System Settings. Reopen FluidAct after allowing Screen Recording.
+3. **Choose the AI** behind it: ChatGPT, a Claude API key or Claude Code.
+4. **Teach it your voice**, if you want to wake it by name. Say "Hey" and its name three times.
+5. **Add a project folder** in **Settings > Projects**, if you want it to run commands or write code.
+
+## Using it
+
+<p align="center"><img src="docs/images/chat-light.png" width="340" alt="A conversation, with the steps FluidAct took"> <img src="docs/images/pills.png" width="340" alt="The minimized pill while waiting, listening and working"></p>
 
 - **⌥Space** shows or hides the panel.
-- **⌥⇧Space** or the microphone button starts listening. FluidAct sends your request when you pause, or when you press it again. Pressing it while FluidAct is working interrupts it, but leaves coding tasks running.
-- **Minimize** (the – in the panel) leaves only a small pill on screen. Click it to open the panel, or drag it anywhere. The panel opens by itself when something needs your approval.
-- **Settings** (the gear in the panel, or the menu bar icon) has the assistant's name, AI, voice, safety and project folders. The default name is Barnaby.
+- **⌥⇧Space**, the microphone button or "Hey …" starts listening. FluidAct sends your request when you pause. Talking while it works interrupts it, but leaves coding tasks running.
 - **Esc twice** stops everything, including coding tasks.
-- `dist/FluidAct.app/Contents/MacOS/FluidAct --ask "..."` runs one request in the terminal.
+- **Minimize** (–) leaves a small pill on screen that shows what it is doing. Click it to open the panel, or drag it anywhere. The panel opens by itself when something needs your approval.
+- **⋯** has Talk, Stop, the wake phrase, Preview Only, YOLO mode, Settings and Quit. The menu bar icon has the same, but on Macs with a notch it may be hidden.
+- **Settings** (the gear) has the name, AI, voice, safety and project folders.
+- `/Applications/FluidAct.app/Contents/MacOS/FluidAct --ask "…"` runs one request in the terminal.
+
+Settings are in `~/.fluidact/config.json`, and every action is recorded in `~/.fluidact/audit.jsonl`.
 
 ## Choosing the AI
 
@@ -27,6 +91,9 @@ Keys and sign-ins are kept in your login keychain, not in the settings file, and
 Coding tasks always use Claude Code or Codex, with their own sign-in.
 
 ## How it works
+
+The code is a Swift package. `Sources/FluidActCore` holds everything that can be tested without a screen, and `Sources/FluidAct` the app.
+
 
 - `APIPlanner` runs the conversation over the ChatGPT or Claude API. `Brain` uses Claude Code instead, with its built-in tools off.
 - `MCPServer` gives Claude Code FluidAct's tools over a private Unix socket.
@@ -91,6 +158,20 @@ To use another model, set `whisperModel` in the settings file, such as `medium` 
 
 You can answer an approval by saying "approved" or "I confirm", or "no". Outside a conversation, press ⌥⇧Space first. "Yes" alone is not enough, hard-to-undo actions still need a click, and a spoken approval covers that one action only. FluidAct cannot tell whose voice it hears. macOS may require Dictation to be on in System Settings > Keyboard.
 
-Settings are in `~/.fluidact/config.json`, and the action log is `~/.fluidact/audit.jsonl`.
+## Credits
 
 Whisper runs through [WhisperKit](https://github.com/argmaxinc/WhisperKit) (MIT), copied into `Vendor/WhisperKit`. It includes code from [swift-transformers](https://github.com/huggingface/swift-transformers) (Apache 2.0).
+
+## Privacy
+
+FluidAct sends no data to Algoshred. Your requests, and what it reads from the screen to carry them out, go to the AI you choose. Speech is recognised on your Mac, and keys stay in your keychain. Details are in [PRIVACY.md](PRIVACY.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Please report security problems privately, as described in [SECURITY.md](SECURITY.md).
+
+## Licence
+
+Copyright 2026 Algoshred Technologies Private Limited. Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for included software.
+
+ChatGPT is a trademark of OpenAI. Claude and Claude Code are trademarks of Anthropic. FluidAct is not affiliated with or endorsed by either.

@@ -1,0 +1,9 @@
+FluidAct
+Copyright 2026 Algoshred Technologies Private Limited
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes WhisperKit, by Argmax, Inc., in Vendor/WhisperKit, under the MIT License
+(see Vendor/WhisperKit/LICENSE). WhisperKit includes code derived from swift-transformers,
+Copyright 2022 Hugging Face SAS, under the Apache License, Version 2.0
+(see Vendor/WhisperKit/NOTICES).
