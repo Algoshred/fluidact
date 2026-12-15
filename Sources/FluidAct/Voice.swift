@@ -2,7 +2,7 @@ import AVFoundation
 import FluidActCore
 import Speech
 
-private func makeRecognizer() throws -> SFSpeechRecognizer {
+func makeRecognizer() throws -> SFSpeechRecognizer {
     guard let r = SFSpeechRecognizer() ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US")) else {
         throw FluidActError("Speech recognition is not available for your language")
     }
@@ -13,7 +13,7 @@ private func makeRecognizer() throws -> SFSpeechRecognizer {
     return r
 }
 
-private func configure(_ r: SFSpeechRecognitionRequest, name: String) {
+func configure(_ r: SFSpeechRecognitionRequest, name: String) {
     r.requiresOnDeviceRecognition = true
     r.shouldReportPartialResults = true
     r.addsPunctuation = true
@@ -33,6 +33,8 @@ final class Listener {
     private var recognizer: SFSpeechRecognizer?
     private var timer: Timer?
     private var text = ""
+    /// The latest guesses at what was said, best first. Valid until the next `start`.
+    private(set) var guesses: [String] = []
     private var lastChange = Date()
     private var finishing = false
     /// Changes whenever a session starts or ends, so late callbacks are ignored.
@@ -40,6 +42,7 @@ final class Listener {
 
     func start() {
         cancel()
+        guesses = []
         let mine = session
         SFSpeechRecognizer.requestAuthorization { speech in
             AVCaptureDevice.requestAccess(for: .audio) { mic in
@@ -66,10 +69,11 @@ final class Listener {
         try engine.start()
         lastChange = Date()
         task = recognizer.recognitionTask(with: request) { result, error in
-            let heard = result?.bestTranscription.formattedString, final = result?.isFinal ?? false
+            let heard = result?.bestTranscription.formattedString, all = result?.transcriptions.map(\.formattedString) ?? [], final = result?.isFinal ?? false
             let problem = error?.localizedDescription
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.session == mine else { return }
+                if let heard, !heard.isEmpty { self.guesses = [heard] + all.filter { $0 != heard } }
                 if let heard, !heard.isEmpty, heard != self.text {
                     self.text = heard; self.lastChange = Date(); self.onText(heard)
                 }

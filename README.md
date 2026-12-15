@@ -38,7 +38,9 @@ The stop-key check, preview mode, paste check and timeout rule were inspired by 
 
 ## Voice
 
-Speech is recognised on this Mac; audio is not sent anywhere, but the recognised text goes to the planner like typed text. Spoken requests get spoken replies. After each spoken reply FluidAct listens again, until you say "stop listening", stay quiet for 8 seconds or press Esc twice. It plays a sound and shows a microphone in the menu bar while listening. There is no wake word.
+Speech is recognised on this Mac; audio is not sent anywhere, but the recognised text goes to the planner like typed text. Spoken requests get spoken replies. After each spoken reply FluidAct listens again, until you say "stop listening", stay quiet for 8 seconds or press Esc twice. It plays a sound and shows a microphone in the menu bar while listening. 
+
+**Wake phrase.** The app offers this after you choose a name, or turn on **Listen for "Hey …"** in the menu. Say the phrase three times, so the app learns how it hears you. After that, "Hey Barnaby, open my notes" works in one breath, or say "Hey Barnaby" and wait for the sound. It is off by default. While it is on, the microphone stays open: only speech is recognised, on this Mac, and nothing is sent or kept unless the phrase is heard. It pauses while the screen is locked. Anyone nearby can say the phrase, and some Bluetooth headphones play lower-quality sound while their microphone is in use.
 
 You can answer an approval by saying "approved" or "I confirm", or "no". Outside a conversation, press ⌥⇧Space first. "Yes" alone is not enough, hard-to-undo actions still need a click, and a spoken approval covers that one action only. FluidAct cannot tell whose voice it hears. macOS may require Dictation to be on in System Settings > Keyboard.
 

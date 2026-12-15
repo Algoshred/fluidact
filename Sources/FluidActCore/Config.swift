@@ -3,6 +3,12 @@ import Foundation
 public struct Config: Codable {
     /// What the user calls the assistant; nil until they choose.
     public var assistantName: String?
+    /// Listen for "Hey <name>" while idle.
+    public var wakeWord = false
+    /// The user has answered the offer to set up the wake phrase.
+    public var wakeAsked = false
+    /// How recognition heard the user say the wake phrase, when that differs from the spelling.
+    public var wakePhrases: [String] = []
     /// Folders where commands and coding agents may run.
     public var projectRoots: [String] = ["~/personal/projects"]
     public var model: String = "opus"
@@ -17,6 +23,9 @@ public struct Config: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Config()
         assistantName = try c.decodeIfPresent(String.self, forKey: .assistantName).flatMap(Config.cleanName)
+        wakeWord = try c.decodeIfPresent(Bool.self, forKey: .wakeWord) ?? d.wakeWord
+        wakeAsked = try c.decodeIfPresent(Bool.self, forKey: .wakeAsked) ?? d.wakeAsked
+        wakePhrases = try c.decodeIfPresent([String].self, forKey: .wakePhrases) ?? d.wakePhrases
         projectRoots = try c.decodeIfPresent([String].self, forKey: .projectRoots) ?? d.projectRoots
         model = try c.decodeIfPresent(String.self, forKey: .model) ?? d.model
         effort = try c.decodeIfPresent(String.self, forKey: .effort) ?? d.effort

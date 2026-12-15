@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import Combine
 import FluidActCore
 import SwiftUI
 
@@ -30,6 +31,17 @@ final class Model: ObservableObject {
     @Published var preview = false
     @Published var name = Config.defaultName
     @Published var naming = false
+    /// Listening only for the wake phrase.
+    @Published var waiting = false
+    /// What was heard so far while learning the wake phrase; nil when not learning it.
+    @Published var training: [[String]]?
+    var cancelTraining: () -> Void = {}
+    /// Show the card that offers to set up the wake phrase.
+    @Published var offeringWake = false
+    /// Why the last attempt to learn it failed.
+    @Published var wakeProblem: String?
+    var train: () -> Void = {}
+    var declineWake: () -> Void = {}
     var rename: (String) -> Void = { _ in }
     @Published var listening = false
     /// Listen again after each spoken reply.
@@ -91,6 +103,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var timer: Timer?
     private let listener = Listener()
     private let speaker = Speaker()
+    private let wake = WakeListener()
+    private var wakeItem: NSMenuItem!
+    private var wakeOn = false
+    private var wakePhrases: [String] = []
+    private var screenLocked = false
+    private var changes: AnyCancellable?
     /// The approval the microphone is open for. An answer never applies to a different one.
     private var approvalHeard: UUID?
     private var unclearAnswers = 0
@@ -112,6 +130,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: "Show FluidAct (⌥Space)", action: #selector(show), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Talk (⌥⇧Space)", action: #selector(talk), keyEquivalent: "").target = self
+        wakeItem = menu.addItem(withTitle: "", action: #selector(toggleWake), keyEquivalent: "")
+        wakeItem.target = self
         menu.addItem(withTitle: "Stop Everything (Esc Esc)", action: #selector(stopAll), keyEquivalent: "").target = self
         model.preview = UserDefaults.standard.bool(forKey: "preview")
         let previewItem = menu.addItem(withTitle: "Preview Only", action: #selector(togglePreview), keyEquivalent: "")
@@ -125,6 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         startEngine()
         registerHotKey()
+        watchForWake()
         model.refreshPermissions()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in
@@ -138,8 +159,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startEngine() {
         do {
             let config = try Config.load()
+            wakeOn = config.wakeWord; wakePhrases = config.wakePhrases
             setName(config.name)
             model.naming = config.assistantName == nil
+            model.offeringWake = !config.wakeWord && !config.wakeAsked
             model.rename = { [weak self] in self?.rename($0) }
             let approver = PanelApprover(model: model)
             approver.show = { [weak self] in
@@ -201,7 +224,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.model.listening = false
                 self.model.draft = ""
                 self.showListening(false)
-                if let id = self.approvalHeard {
+                if self.model.training != nil {
+                    self.learn(text, error)
+                } else if let id = self.approvalHeard {
                     self.approvalHeard = nil
                     self.handleApproval(id, text, error)
                 } else if let error { self.model.conversing = false; self.model.add(.error, error) }
@@ -228,7 +253,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     @objc func stopAll() {
         listener.cancel(); speaker.silence()
-        model.listening = false; model.conversing = false; approvalHeard = nil
+        model.listening = false; model.conversing = false; approvalHeard = nil; model.training = nil
         showListening(false)
         tools?.stopAll(); brain?.stop(); brain?.prepare()
     }
@@ -236,7 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Starts listening, or sends what was said so far. Talking over FluidAct interrupts it but keeps coding tasks going.
     @objc func talk() {
         if model.listening { listener.finish(); return }
-        guard brain != nil else { return }
+        guard brain != nil, model.training == nil else { return }
         if model.pending?.request.clickOnly == true { model.add(.activity, "This one needs a click on Allow or Deny."); return }
         if model.pending != nil { speaker.skip(); unclearAnswers = 0; hearApproval(); return }
         speaker.silence()
@@ -280,6 +305,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func listen() {
+        wake.stop()   // one microphone user at a time
+        model.waiting = false
         panel.orderFrontRegardless()
         model.draft = ""
         model.listening = true
@@ -288,7 +315,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showListening(_ on: Bool) {
-        status.button?.image = NSImage(systemSymbolName: on ? "mic.fill" : "sparkle",
+        status.button?.image = NSImage(systemSymbolName: on ? "mic.fill" : wake.isRunning ? "ear" : "sparkle",
                                        accessibilityDescription: on ? "\(model.name) is listening" : "FluidAct")
         if on { NSSound(named: "Tink")?.play() }
     }
@@ -296,16 +323,137 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func changeName() { model.naming = true; show() }
 
-    private func setName(_ name: String) { model.name = name; listener.name = name }
+    private func setName(_ name: String) {
+        model.name = name; listener.name = name
+        wakeItem.title = "Listen for “Hey \(name)”"
+        wakeItem.state = wakeOn ? .on : .off
+    }
+
+    // MARK: Wake phrase
+
+    private func watchForWake() {
+        wake.onWake = { [weak self] rest in
+            guard let self else { return }
+            self.wake.stop()
+            self.model.waiting = false
+            guard self.canWait else { return }
+            self.model.conversing = true
+            self.panel.orderFrontRegardless()
+            if rest.isEmpty { self.listen() } else { self.showListening(false); self.model.submit(rest, true) }
+        }
+        model.train = { [weak self] in self?.train() }
+        model.declineWake = { [weak self] in
+            guard let self else { return }
+            self.saveWake(on: false, phrases: [])
+        }
+        model.cancelTraining = { [weak self] in
+            guard let self else { return }
+            self.listener.cancel()
+            self.model.training = nil; self.model.listening = false; self.model.draft = ""
+            self.showListening(false)
+        }
+        wake.onError = { [weak self] in self?.wakeFailed($0) }
+        // Never listen at the lock screen, where somebody else may be talking.
+        let center = DistributedNotificationCenter.default()
+        for (event, locked) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
+            center.addObserver(forName: Notification.Name(event), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.screenLocked = locked
+                    if locked { self?.listener.cancel(); self?.model.listening = false; self?.model.conversing = false }
+                    self?.updateWake()
+                }
+            }
+        }
+        changes = model.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updateWake() }
+        updateWake()
+    }
+
+    private var canWait: Bool {
+        wakeOn && brain != nil && !screenLocked && !model.listening && !model.busy && !model.conversing && model.pending == nil && model.training == nil
+    }
+
+    /// Listens for the phrase only while nothing else is going on.
+    private func updateWake() {
+        guard canWait != wake.isRunning else { return }
+        if canWait {
+            do { try wake.start(name: model.name, learned: wakePhrases) } catch { wakeFailed(error.localizedDescription); return }
+        } else { wake.stop() }
+        model.waiting = wake.isRunning
+        if !model.listening { showListening(false) }
+    }
+
+    private func wakeFailed(_ why: String) {
+        wakeOn = false   // until relaunch or turned on again; the saved setting stays
+        wakeItem.state = .off
+        wake.stop()
+        model.waiting = false
+        model.add(.error, "Stopped listening for “Hey \(model.name)”: \(why)")
+    }
+
+    @objc private func toggleWake() {
+        if wakeOn { saveWake(on: false, phrases: wakePhrases); return }
+        show()
+        train()
+    }
+
+    private func train() {
+        guard brain != nil else { return }
+        model.offeringWake = true
+        guard !model.busy, model.pending == nil else { model.wakeProblem = "Wait for the current request to finish, then try again."; return }
+        listener.cancel()
+        model.listening = false; model.conversing = false
+        speaker.silence()
+        model.wakeProblem = nil
+        model.training = []
+        listen()
+    }
+
+    /// Learns from three tries how this voice saying the name is heard, which is often not how it is spelled.
+    private func learn(_ text: String, _ error: String?) {
+        guard var heard = model.training else { return }
+        if let error { model.training = nil; model.wakeProblem = error; return }
+        heard.append(text.isEmpty ? [] : listener.guesses)
+        if heard.count < 3 {
+            model.training = heard
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                if self?.model.training?.count == heard.count, self?.model.listening == false { self?.listen() }
+            }
+            return
+        }
+        model.training = nil
+        if let phrases = learnWake(heard, name: model.name) {
+            saveWake(on: true, phrases: phrases)
+            if wakeOn { model.add(.activity, "Ready. Say “Hey \(model.name)” any time. Turn this off from the menu bar icon.") }
+        } else {
+            let list = heard.map { $0.first.map { "“\($0)”" } ?? "nothing" }.joined(separator: ", ")
+            model.wakeProblem = "That wasn't clear enough. I heard \(list). Try again, or pick a longer name such as \(Config.defaultName)."
+        }
+    }
+
+    private func saveWake(on: Bool, phrases: [String]) {
+        do {
+            var config = try Config.load()
+            config.wakeWord = on; config.wakePhrases = phrases; config.wakeAsked = true
+            try config.save()
+            wakeOn = on; wakePhrases = phrases
+            wakeItem.state = on ? .on : .off
+            model.offeringWake = false; model.wakeProblem = nil
+            updateWake()
+        } catch { model.add(.error, "Could not save the setting: \(error.localizedDescription)") }
+    }
 
     private func rename(_ name: String) {
         guard !model.busy else { model.add(.error, "Wait for this request to finish, then change the name."); return }
         do {
             var config = try Config.load()   // keeps any edits made to the file since launch
             config.assistantName = name
+            if name != model.name { config.wakeWord = false; config.wakePhrases = []; config.wakeAsked = false }
             try config.save()
+            wakeOn = config.wakeWord; wakePhrases = config.wakePhrases
+            wake.stop(); model.waiting = false
             setName(name)
             model.naming = false
+            model.offeringWake = !config.wakeWord && !config.wakeAsked; model.wakeProblem = nil
             brain?.update(config)
             model.add(.activity, "You can call me \(name).")
         } catch { model.add(.error, "Could not save the name: \(error.localizedDescription)") }
@@ -338,5 +486,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func applicationWillTerminate(_ n: Notification) { listener.cancel(); tools?.stopAll(); brain?.stop(); server?.close() }
+    func applicationWillTerminate(_ n: Notification) { wake.stop(); listener.cancel(); tools?.stopAll(); brain?.stop(); server?.close() }
 }

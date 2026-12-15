@@ -211,6 +211,45 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(try Config.load().name, "Fia")
     }
 
+    func testWakePhrase() {
+        func wake(_ t: String, _ n: String = "Barnaby", _ l: [String] = []) -> String? { wakeRemainder(t, name: n, learned: l) }
+        XCTAssertEqual(wake("Hey Barnaby, open my notes."), "open my notes")
+        XCTAssertEqual(wake("so anyway okay barnaby"), "")
+        XCTAssertEqual(wake("Hey Barnabi what's next"), "what's next")
+        for t in ["Barnaby is nice", "Hey there", "Hey Bobby", "They Barnaby", ""] { XCTAssertNil(wake(t), t) }
+        XCTAssertEqual(wake("Hey Banaba"), "")
+        XCTAssertEqual(wake("Play Barnaby, open my notes"), "open my notes")
+        for t in ["Play Banana Pancakes", "Hey Bobby", "Hey Fiona"] { XCTAssertNil(wake(t), t) }
+        XCTAssertNil(wake("Play Fia", "Fia"))
+        XCTAssertNil(wake("Hey Mia", "Fia"))
+        XCTAssertNil(wake("Hey Priya, hello", "Fia"))
+        XCTAssertEqual(wake("Hey Priya, hello", "Fia", ["hey priya"]), "hello")
+        XCTAssertEqual(wake("Hey Mary Jane stop", "Mary-Jane"), "stop")
+        XCTAssertEqual(learnablePhrase("Hey Priya."), "hey priya")
+        for t in ["Hey", "", "Hey Siri", "Hey girl", "Play", "Hey there", "I was going to the shop today"] { XCTAssertNil(learnablePhrase(t), t) }
+    }
+
+    func testLearningTheWakePhrase() {
+        XCTAssertEqual(learnWake([["Hey Priya"], ["He Piya", "Hey Priya"], ["Hey"]], name: "Fia"), ["he piya", "hey priya"])
+        XCTAssertEqual(learnWake([["Hey Fia"], ["Hey", "Hey Fia"], []], name: "Fia"), [])
+        XCTAssertEqual(learnWake([["Hey fire", "Hey fear"], ["Hey Fia"], ["Hey fire"]], name: "Fia"), ["hey fire"])
+        XCTAssertNil(learnWake([["Hey"], ["Play"], ["Hey Priya"]], name: "Fia"))
+        XCTAssertNil(learnWake([["Hey Siri"], ["Hey Siri"], []], name: "Fia"))
+    }
+
+    func testSpeechGate() {
+        var g = SpeechGate(), events: [SpeechGate.Event] = []
+        func run(_ level: Float, _ seconds: Double) {
+            for _ in 0..<Int(seconds / 0.05) { let e = g.feed(level: level, seconds: 0.05, patience: 0.8); if e != .none { events.append(e) } }
+        }
+        run(0.001, 3); XCTAssertEqual(events, [])
+        run(0.08, 1); run(0.001, 0.5); run(0.08, 1); XCTAssertEqual(events, [.began])
+        run(0.001, 1); XCTAssertEqual(events, [.began, .ended])
+        run(0.02, 40); events = []   // a steady fan becomes background
+        run(0.02, 5); XCTAssertEqual(events, [])
+        run(0.15, 1); XCTAssertEqual(events, [.began])
+    }
+
     func testSentencesAreSplitForSpeech() {
         var buffer = "Opened v1.2 of it. Now check"
         XCTAssertEqual(takeSentences(&buffer), "Opened v1.2 of it.")

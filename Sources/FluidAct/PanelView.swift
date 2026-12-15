@@ -17,7 +17,7 @@ struct PanelView: View {
             if model.preview {
                 Text("Preview only: \(model.name) says what it would do and changes nothing.").font(.caption).frame(maxWidth: .infinity, alignment: .leading)
             }
-            if model.naming { NameCard(model: model) }
+            if model.naming { NameCard(model: model) } else if model.offeringWake, model.training == nil { wakeCard }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 8) {
@@ -27,6 +27,14 @@ struct PanelView: View {
                 }
                 .onChange(of: model.lines.last?.text) { if let id = model.lines.last?.id { proxy.scrollTo(id, anchor: .bottom) } }
             }
+            if let t = model.training {
+                HStack {
+                    Text("Say “Hey \(model.name)” now (\(t.count + 1) of 3)").fontWeight(.semibold)
+                    Spacer()
+                    Button("Cancel") { model.cancelTraining() }
+                }
+                .padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+            }
             if let p = model.pending { approval(p.request) }
             if model.pending != nil, model.listening {
                 Text("Listening. Say “approved” or “no”.").font(.caption).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
@@ -35,6 +43,9 @@ struct PanelView: View {
                      : model.busy ? "Working. I'll listen again after I reply." : "Replying…")
                     .font(.caption).foregroundStyle(model.listening ? .red : .secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if model.waiting {
+                Text("Waiting for “Hey \(model.name)”").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack {
                 TextField(model.listening ? "Listening…" : "What should I do?", text: $model.draft, axis: .vertical)
@@ -52,6 +63,23 @@ struct PanelView: View {
         .background(.regularMaterial)
         .ignoresSafeArea()
         .onAppear { focused = true }
+    }
+
+    private var wakeCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Wake me by saying “Hey \(model.name)”?").fontWeight(.semibold)
+            if let why = model.wakeProblem { Text(why).font(.callout).foregroundStyle(.red).textSelection(.enabled) }
+            Text("Say it three times, after each sound, so I learn your voice. The microphone then stays on, and speech is recognised on this Mac.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Button(model.wakeProblem == nil ? "Set Up" : "Try Again") { model.train() }.buttonStyle(.borderedProminent)
+                if model.wakeProblem != nil { Button("Change Name") { model.naming = true } }
+                Button("Not Now") { model.declineWake() }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private func send() {
