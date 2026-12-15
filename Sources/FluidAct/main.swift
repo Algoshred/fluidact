@@ -10,6 +10,10 @@ if arguments.count == 3, arguments[1] == "--transcribe" { transcribeFile(argumen
 MainActor.assumeIsolated {
     let app = NSApplication.shared
     #if DEBUG
+    if arguments.count == 2, arguments[1] == "--presence" {
+        print("idle seconds:", Int(Presence.idleSeconds), " on battery:", Presence.onBattery, " apps recording:", Presence.appsUsingMicrophone())
+        exit(0)
+    }
     if arguments.count == 4, arguments[1] == "--menu" { menuStats(arguments[2], arguments[3]); exit(0) }
     if arguments.count == 3, arguments[1] == "--look-stats" { lookStats(arguments[2]); exit(0) }
     if arguments.count == 2, arguments[1] == "--self-test" { selfTest(); exit(0) }

@@ -27,6 +27,12 @@ public struct Config: Codable {
     public var blockedApps: [String] = []
     /// Run routine actions without asking. Has no effect until the user has also confirmed it in the panel.
     public var yoloMode = false
+    /// Stop listening for the wake phrase after this many minutes without mouse or keyboard use; 0 never stops.
+    public var wakeAwayMinutes = 5
+    /// Stop listening while another app uses the microphone, such as during a call.
+    public var wakePausesForCalls = true
+    /// Stop listening while the Mac runs on battery.
+    public var wakePausesOnBattery = false
 
     public init() {}
 
@@ -53,6 +59,9 @@ public struct Config: Codable {
         codingAgent = try c.decodeIfPresent(String.self, forKey: .codingAgent) ?? d.codingAgent
         blockedApps = try c.decodeIfPresent([String].self, forKey: .blockedApps) ?? d.blockedApps
         yoloMode = try c.decodeIfPresent(Bool.self, forKey: .yoloMode) ?? d.yoloMode
+        wakeAwayMinutes = max(0, try c.decodeIfPresent(Int.self, forKey: .wakeAwayMinutes) ?? d.wakeAwayMinutes)
+        wakePausesForCalls = try c.decodeIfPresent(Bool.self, forKey: .wakePausesForCalls) ?? d.wakePausesForCalls
+        wakePausesOnBattery = try c.decodeIfPresent(Bool.self, forKey: .wakePausesOnBattery) ?? d.wakePausesOnBattery
     }
 
     /// The user clicked Turn On in the panel. Kept outside config.json, so writing that file is not enough to turn YOLO mode on.

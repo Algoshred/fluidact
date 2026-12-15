@@ -74,6 +74,8 @@ final class Model: ObservableObject {
     var setPreview: (Bool) -> Void = { _ in }
     var setRecognizer: (Recognizer) -> Void = { _ in }
     @Published var wakeOn = false
+    /// Why the wake phrase isn't being listened for, though it is on.
+    @Published var wakePause: WakePause?
     var setWake: (Bool) -> Void = { _ in }
     var newChat: () -> Void = {}
     var hide: () -> Void = {}
@@ -92,6 +94,7 @@ final class Model: ObservableObject {
         if busy { return ("Working", Theme.accent, true) }
         if conversing { return ("Replying", Theme.accent, true) }
         if waiting { return ("Say “Hey \(name)”", Theme.accent, false) }
+        if wakeOn, let p = wakePause { return ("“Hey \(name)” \(p.text)", Theme.accent, false) }
         return ("Ready", Theme.accent, false)
     }
     var providerName: String {
@@ -259,6 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in
                 self?.model.refreshPermissions()
                 _ = self?.stopKey?.isReady   // starts listening once permission is granted
+                self?.checkWakePause()
             }
         }
         // Only take the keyboard if there is something to type; the user may be typing elsewhere.
@@ -574,10 +578,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !model.busy else { model.settingsProblem = "Wait for the current request to finish, then try again."; return }
         do {
             var config = try Config.load()   // keeps any edits made to the file since launch
+            let before = config
             edit(&config)
             try config.save()
             model.settings = config
             model.settingsProblem = nil
+            checkWakePause()
+            // When to listen for the wake phrase matters to nothing else.
+            var unchanged = config
+            (unchanged.wakeAwayMinutes, unchanged.wakePausesForCalls, unchanged.wakePausesOnBattery) = (before.wakeAwayMinutes, before.wakePausesForCalls, before.wakePausesOnBattery)
+            guard (try? JSONEncoder().encode(unchanged)) != (try? JSONEncoder().encode(before)) else { return }
             tools?.update(config)
             brain?.update(config)            // its instructions mention some of these
             let note = "Settings changed, so this is a new conversation."
@@ -761,8 +771,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateWake()
     }
 
+    /// Stops listening for the phrase while the user is away, another app records, or on battery, as set in Settings.
+    private func checkWakePause() {
+        let s = model.settings
+        let now = wakeOn ? WakePause.reason(idle: Presence.idleSeconds, micUsers: s.wakePausesForCalls ? Presence.appsUsingMicrophone() : [],
+                                            onBattery: s.wakePausesOnBattery && Presence.onBattery, config: s) : nil
+        if now != model.wakePause { model.wakePause = now; updateWake() }
+    }
+
     private var canWait: Bool {
-        wakeOn && brain != nil && !screenLocked && !model.listening && !model.busy && !model.conversing && model.pending == nil && model.training == nil
+        wakeOn && model.wakePause == nil && brain != nil && !screenLocked && !model.listening && !model.busy && !model.conversing && model.pending == nil && model.training == nil
     }
 
     /// Listens for the phrase only while nothing else is going on.
