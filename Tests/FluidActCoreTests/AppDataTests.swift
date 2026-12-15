@@ -77,3 +77,22 @@ private final class FakeAppDataApprover: Approver {
     func approve(_ request: ApprovalRequest) async -> Decision { requests.append(request); return .deny }
     func cancelPending() {}
 }
+
+final class WakePauseTests: XCTestCase {
+    func testWhenToStopListening() throws {
+        var c = Config()
+        XCTAssertEqual(c.wakeAwayMinutes, 5); XCTAssertTrue(c.wakePausesForCalls); XCTAssertFalse(c.wakePausesOnBattery)
+        XCTAssertNil(WakePause.reason(idle: 299, micUsers: [], onBattery: true, config: c))
+        XCTAssertEqual(WakePause.reason(idle: 300, micUsers: [], onBattery: false, config: c), .away)
+        XCTAssertEqual(WakePause.reason(idle: 0, micUsers: ["zoom.us"], onBattery: false, config: c), .microphone("zoom.us"))
+        c.wakeAwayMinutes = 0; c.wakePausesForCalls = false
+        XCTAssertNil(WakePause.reason(idle: 99999, micUsers: ["zoom.us"], onBattery: true, config: c))
+        c.wakePausesOnBattery = true
+        XCTAssertEqual(WakePause.reason(idle: 0, micUsers: [], onBattery: true, config: c), .battery)
+        c.wakeAwayMinutes = 15
+        XCTAssertNil(WakePause.reason(idle: 899, micUsers: [], onBattery: false, config: c))
+        // Older settings files have none of these; a negative number means never.
+        let old = try JSONDecoder().decode(Config.self, from: Data(#"{"wakeWord": true, "wakeAwayMinutes": -3}"#.utf8))
+        XCTAssertEqual(old.wakeAwayMinutes, 0); XCTAssertTrue(old.wakePausesForCalls)
+    }
+}

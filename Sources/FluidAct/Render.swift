@@ -161,6 +161,8 @@ import SwiftUI
     for p in [Provider.chatgpt, .anthropic] {
         picture("chooser-\(p.rawValue)", NSSize(width: 460, height: 420), dark: true, ProviderChooser(model: model { $0.hasKey = true; $0.chatGPT = .init(email: "you@example.com", signedIn: true, known: true) }, open: p).padding())
     }
+    picture("settings-voice-paused", s, dark: true, SettingsView(model: model { $0.settingsTab = .voice; $0.wakePause = .microphone("zoom.us") }))
+    picture("pill-paused", NSSize(width: 420, height: 120), dark: true, PillView(model: model { $0.waiting = false; $0.wakePause = .away }))
     for t in SettingsTab.allCases { picture("settings-\(t.rawValue.lowercased())", s, dark: t != .general, SettingsView(model: model { $0.settingsTab = t; $0.settings.blockedApps = ["com.apple.MobileSMS"] })) }
 }
 #endif

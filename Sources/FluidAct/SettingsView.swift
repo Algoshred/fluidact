@@ -145,7 +145,20 @@ struct SettingsView: View {
             if model.wakeOn {
                 LabeledContent("Your voice") { Button("Teach again") { model.train() } }
             }
-        } footer: { note("While this is on the microphone stays open. Speech is recognised on this Mac, and nothing is sent until the phrase is heard.") }
+        } footer: { note("While this is listening the microphone is open, and macOS shows an orange dot. Speech is recognised on this Mac, and nothing is sent until the phrase is heard.") }
+        if model.wakeOn {
+            Section {
+                Picker("When I'm away for", selection: bind(\.wakeAwayMinutes)) {
+                    Text("Never").tag(0)
+                    ForEach([1, 2, 5, 10, 15, 30, 60], id: \.self) { Text($0 == 1 ? "1 minute" : "\($0) minutes").tag($0) }
+                    if ![0, 1, 2, 5, 10, 15, 30, 60].contains(model.settings.wakeAwayMinutes) { Text("\(model.settings.wakeAwayMinutes) minutes").tag(model.settings.wakeAwayMinutes) }
+                }
+                Toggle("While another app uses the microphone", isOn: bind(\.wakePausesForCalls))
+                Toggle("On battery power", isOn: bind(\.wakePausesOnBattery))
+            } header: { Text("Turn the microphone off") } footer: {
+                note((model.wakePause.map { "Right now “Hey \(model.name)” is \($0.text). " } ?? "") + "It turns back on when you use the mouse or keyboard, the other app stops recording, or the Mac is plugged in. You can always press ⌥⇧Space to talk.")
+            }
+        }
         Section {
             Picker("Turn speech into text with", selection: Binding { model.settings.recognizer } set: { model.setRecognizer($0) }) {
                 Text("Apple").tag(Recognizer.apple)
