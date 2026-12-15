@@ -14,7 +14,7 @@ public struct Config: Codable {
     /// Which Whisper model to use. Names ending in ".en" know only English.
     public var whisperModel = "small"
     /// Folders where commands and coding agents may run.
-    public var projectRoots: [String] = ["~/personal/projects"]
+    public var projectRoots: [String] = []
     /// Which AI plans the work; nil until the user chooses. API keys are in the keychain, not here.
     public var provider: Provider?
     /// The Claude model.

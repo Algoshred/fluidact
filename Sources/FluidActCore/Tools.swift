@@ -407,7 +407,7 @@ public final class Tools {
         case "start_coding_task":
             let project = Policy.resolve(try string("project")), prompt = try string("prompt")
             let agent = a["agent"] as? String ?? config.codingAgent
-            guard policy.isInsideRoots(project) else { throw FluidActError("\(project) is outside the allowed project folders") }
+            guard policy.isInsideRoots(project) else { throw FluidActError(policy.hasProjectFolders ? "\(project) is outside the allowed project folders" : "No project folder has been chosen yet. The user can add one in Settings > Projects.") }
             try requireDirectory(project)
             let verdict = policy.codingTask(agent: agent, project: project)
             var unasked = false

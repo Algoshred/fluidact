@@ -194,9 +194,10 @@ struct SettingsView: View {
                     Image(systemName: "folder").foregroundStyle(.secondary)
                     Text((path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("Remove") { model.change { $0.projectRoots.removeAll { $0 == path } } }.disabled(model.settings.projectRoots.count == 1)
+                    Button("Remove") { model.change { $0.projectRoots.removeAll { $0 == path } } }
                 }
             }
+            if model.settings.projectRoots.isEmpty { Text("None yet. Add the folder where you keep your code.").foregroundStyle(.secondary) }
             Button("Add a folder…") { model.pickProjectFolder() }
         } header: { Text("Project folders") } footer: { note("Commands and coding agents can change files only in these folders, unless you allow a full-access command.") }
         Section {

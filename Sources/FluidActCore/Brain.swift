@@ -35,7 +35,7 @@ public final class Brain: Planner {
         - Check the result before saying something is done. For a coding task, wait with coding_task_status and report what it did. If it is long, say it is still running and end your turn.
         - Keep replies to a sentence or two. They are shown in a small panel and may be read aloud, so use plain sentences without markdown, lists or long paths. Requests may be spoken: allow for misheard words, and ask if a mistake would matter.
 
-        Project folders: \(config.projectRoots.joined(separator: ", "))
+        Project folders: \(config.projectRoots.isEmpty ? "none yet. Commands and coding tasks need one: tell the user to add a folder in Settings > Projects." : config.projectRoots.joined(separator: ", "))
         Default coding agent: \(config.codingAgent)
         """
     }

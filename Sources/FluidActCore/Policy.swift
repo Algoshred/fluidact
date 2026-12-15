@@ -49,6 +49,8 @@ public struct Policy {
         return blocked.contains(id)
     }
 
+    public var hasProjectFolders: Bool { !roots.isEmpty }
+
     public var defaultDirectory: String { roots.first ?? NSHomeDirectory() }
 
     public func isInsideRoots(_ path: String) -> Bool {
@@ -82,7 +84,7 @@ public struct Policy {
     /// Only plain read-only commands on files inside the project folders run without asking.
     func baseCommand(_ command: String, cwd: String, fullAccess: Bool) -> Verdict {
         if Policy.matches(Policy.forbidden, command) { return .deny("this command could damage the system or your accounts. The user can run it themselves in Terminal") }
-        guard isInsideRoots(cwd) else { return .deny("\(cwd) is outside the allowed project folders") }
+        guard isInsideRoots(cwd) else { return .deny(roots.isEmpty ? "no project folder has been chosen yet. The user can add one in Settings > Projects" : "\(cwd) is outside the allowed project folders") }
         if fullAccess { return .askClick("Run a command with FULL ACCESS to your files and the internet") }
         if Policy.matches(Policy.destructive, command) { return .askClick("Run a command that may delete or overwrite work") }
         let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: " ./_-+,:@%~"))
