@@ -46,6 +46,7 @@ public actor ChatGPTAccount {
         public var signedIn: Bool
         /// An account has signed in here before, so it can sign in again without setting up.
         public var known: Bool
+        public init(email: String?, signedIn: Bool, known: Bool) { self.email = email; self.signedIn = signedIn; self.known = known }
     }
     public func status() -> Status {
         let r = load()

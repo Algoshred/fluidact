@@ -44,6 +44,8 @@ final class Model: ObservableObject {
     @Published var providerProblem: String?
     var useKey: (String) -> Void = { _ in }
     var useClaudeCode: () -> Void = {}
+    /// Switches to the ChatGPT account that is already signed in.
+    var useChatGPT: () -> Void = {}
     var removeKey: () -> Void = {}
     /// Requests are paid for by the user's ChatGPT plan.
     @Published var usingPlan = false
@@ -326,6 +328,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.choosingProvider = config.provider == nil || (config.provider == .anthropic && !Keys.exists(.anthropic))
             model.useKey = { [weak self] in self?.useKey($0) }
             model.useClaudeCode = { [weak self] in self?.choose(.claudeCode) }
+            model.useChatGPT = { [weak self] in self?.choose(.chatgpt) }
             model.removeKey = { [weak self] in self?.removeKey() }
             model.signIn = { [weak self] in self?.signIn(new: $0) }
             model.cancelSignIn = { [weak self] in self?.signInTask?.cancel() }
