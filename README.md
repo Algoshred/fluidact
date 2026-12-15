@@ -78,6 +78,12 @@ open /Applications/FluidAct.app
 
 Settings are in `~/.fluidact/config.json`, and every action is recorded in `~/.fluidact/audit.jsonl`.
 
+## Calendar, Reminders, Contacts and Notes
+
+FluidAct works with these directly instead of clicking through their windows, which takes a second instead of half a minute. It can list events, add an event, list and add reminders, look up a person's phone number or email, and find and add notes. It never changes or deletes anything already there. macOS asks for permission the first time each is used. Adding something asks you first, unless YOLO mode is on.
+
+For other apps, FluidAct can choose commands from the menu bar, such as **File > New Note**, which is often quicker than finding a button. It never uses the Apple menu.
+
 ## Choosing the AI
 
 Open **Settings > AI**:
@@ -119,7 +125,7 @@ Off by default. It runs routine actions without asking, and still asks about sen
 
 | | With YOLO mode on |
 | --- | --- |
-| **No longer asks** | Ordinary `https` pages, including searches and pages kept after `?` or `#`, as in Gmail. Paste, cut, formatting and word deletion in text fields. Closing, quitting, switching and reopening tabs and apps. Return in a TextEdit, Notes, Pages or Word document. Clicking into text fields, buttons without a label, and buttons the AI marks as important whose label has no risky word. |
+| **No longer asks** | Ordinary `https` pages, including searches and pages kept after `?` or `#`, as in Gmail. Paste, cut, formatting and word deletion in text fields. Closing, quitting, switching and reopening tabs and apps. Return in a TextEdit, Notes, Pages or Word document. Adding events, reminders and notes. Clicking into text fields, buttons without a label, and buttons the AI marks as important whose label has no risky word. |
 | | Sandboxed commands it knows can't delete or overwrite, such as `grep`, `find`, `git diff` and `git commit -m`. Also common builds and tests such as `swift build` and `npm test`, whose code could change or delete project files. |
 | | Coding tasks in project folders. |
 | **Still asks** | Deleting, overwriting, sending, posting, sharing, buying, installing, `git push`, force options and history rewriting. |

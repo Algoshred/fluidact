@@ -101,7 +101,7 @@ public final class APIPlanner: Planner {
         guard !Task.isCancelled else { return }
         if historyGeneration != generation { history = []; historyGeneration = generation }
         var start = history.count
-        history.append(wire.user(text))
+        history.append(wire.user(stamped(text)))
         do {
             for _ in 0..<APIPlanner.maxRounds {
                 let reply = try await wire.request(config, history) { self.show($0, id) }

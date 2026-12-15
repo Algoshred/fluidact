@@ -245,6 +245,22 @@ extension Policy {
         return routine ? .allowUnasked(question) : base
     }
 
+    // MARK: Calendar, Reminders, Contacts and Notes
+
+    /// Adding an event, reminder or note. Nothing can be changed or deleted this way.
+    public func add(_ question: String) -> Verdict { yolo ? .allowUnasked(question) : .ask(question) }
+
+    // MARK: Menus
+
+    /// A menu command is judged like a button with the same title. Quitting and closing ask too, outside YOLO mode,
+    /// as their shortcuts do.
+    public func menu(_ title: String, app: String) -> Verdict {
+        let verdict = click(label: title, app: app)
+        guard verdict == .allow, Policy.words(title).contains(where: ["quit", "close"].contains) else { return verdict }
+        let question = "Choose “\(title.prefix(80))” in \(app)"
+        return yolo ? .allowUnasked(question) : .ask(question)
+    }
+
     // MARK: Links and coding tasks
 
     /// Pages whose query is only a search.

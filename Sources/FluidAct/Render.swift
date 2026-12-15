@@ -69,6 +69,18 @@ import SwiftUI
     }
 }
 
+/// `FluidAct --menu <app> <path>`: lists a menu as choose_menu would, without choosing anything.
+@MainActor func menuStats(_ name: String, _ path: String) {
+    guard let app = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name }) else { print("not running"); return }
+    let parts = path.split(separator: ">").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    do {
+        switch try Mac().menuTarget(app, path: parts) {
+        case .menu(let title, let items): print("\(title):\n" + items.joined(separator: "\n"))
+        case .command(_, let title): print("would choose: \(title)")
+        }
+    } catch { print("error:", error.localizedDescription) }
+}
+
 /// `FluidAct --render <folder>`: draws each screen to a picture, to check the design without opening the app.
 @MainActor func renderScreens(_ folder: String) {
     func picture<V: View>(_ name: String, _ size: NSSize, dark: Bool, _ view: V) {

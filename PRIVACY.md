@@ -16,6 +16,8 @@ To carry out a request, FluidAct sends the following to the AI service you picke
 | Claude API key | Anthropic, under your API account | [Anthropic privacy policy](https://www.anthropic.com/legal/privacy) |
 | Claude Code | Anthropic, through the Claude Code installed on your Mac and its sign-in | [Anthropic privacy policy](https://www.anthropic.com/legal/privacy) |
 
+When you ask about your calendar, reminders, contacts or notes, FluidAct reads them directly, with your permission, and what it finds goes to the AI in the same way. It reads only what the request needs: events in the asked-for dates, contacts matching a name, notes matching some words.
+
 Coding tasks are handed to Claude Code or Codex, which send your project's code to Anthropic or OpenAI under their own sign-in.
 
 FluidAct never reads or sends anything from password managers, System Settings, terminals or itself, and leaves them out of screenshots. You can block other apps in **Settings > Safety**.

@@ -10,6 +10,12 @@
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSMicrophoneUsageDescription</key><string>FluidAct listens when you press its talk key or microphone button, and for its name if you turn that on.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>FluidAct turns your speech into text on this Mac.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>FluidAct reads and adds Calendar events when you ask it to.</string>
+<key>NSCalendarsUsageDescription</key><string>FluidAct reads and adds Calendar events when you ask it to.</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>FluidAct reads and adds reminders when you ask it to.</string>
+<key>NSRemindersUsageDescription</key><string>FluidAct reads and adds reminders when you ask it to.</string>
+<key>NSContactsUsageDescription</key><string>FluidAct looks up people in Contacts when you ask it to.</string>
+<key>NSAppleEventsUsageDescription</key><string>FluidAct finds and adds notes in Notes when you ask it to.</string>
 <key>LSUIElement</key><true/>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Algoshred Technologies Private Limited. Apache License 2.0.</string>
