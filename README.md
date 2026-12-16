@@ -216,7 +216,7 @@ FluidAct sends no data to Algoshred. Your requests, and what it reads to carry t
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), and please report security problems privately, as described in [SECURITY.md](SECURITY.md).
+Bug reports, ideas and pull requests are welcome. Issues labelled [good first issue](https://github.com/Algoshred/fluidact/labels/good%20first%20issue) are a good place to start, and questions are welcome in [Discussions](https://github.com/Algoshred/fluidact/discussions). Changes are listed in [CHANGELOG.md](CHANGELOG.md). See [CONTRIBUTING.md](CONTRIBUTING.md), and please report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
 ## Licence
 
