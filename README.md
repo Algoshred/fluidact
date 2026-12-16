@@ -109,6 +109,12 @@ FluidAct reads windows as text, which takes milliseconds in most apps. In Chrome
 
 It can also choose commands from the menu bar, such as **File > New Note**, which is often quicker than finding a button. It never uses the Apple menu.
 
+### Memory
+
+FluidAct keeps short notes between conversations, so familiar tasks take fewer steps. When a task works, the assistant can save a sentence such as the buttons that worked, in order, or a fact you told it, such as which Chrome profile is for work. It reads the notes at the start of each request and treats them as hints, not instructions. It is told never to save secrets or anything from a web page, email, message or file.
+
+The notes are in `~/.fluidact/memory.md`, at most 60 of them. Read, edit or delete them in **Settings > Memory**, or turn memory off there. Say "forget …" to have the assistant delete a note. Commands can't change the file.
+
 ## Choosing the AI
 
 Open **Settings > AI** and click the one you want. Once you've signed in or saved a key, switching back is one click.

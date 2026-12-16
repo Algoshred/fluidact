@@ -295,7 +295,7 @@ private struct StepsView: View {
                                 ("Clicking", "cursorarrow"), ("Typing", "keyboard"), ("Pressing", "keyboard"), ("Doing", "list.bullet"), ("Scroll", "arrow.up.arrow.down"),
                                 ("Wait", "clock"), ("Starting coding", "hammer"), ("Coding", "hammer"), ("Stop", "stop.circle"), ("Would do", "eye"),
                                 ("Checking Calendar", "calendar"), ("Checking Reminders", "checklist"), ("Adding the reminder", "checklist"),
-                                ("Adding the note", "note.text"), ("Adding", "calendar.badge.plus"), ("Looking up", "person.crop.circle"),
+                                ("Adding the note", "note.text"), ("Adding", "calendar.badge.plus"), ("Remembering", "brain"), ("Forgetting", "brain"), ("Looking up", "person.crop.circle"),
                                 ("Searching Notes", "note.text"), ("Choosing", "filemenu.and.selection"), ("Settings changed", "gearshape"),
                                 ("Approved", "checkmark.circle"), ("Declined", "xmark.circle"), ("Not approved", "xmark.circle")] where t.hasPrefix(start) { return symbol }
         return "info.circle"

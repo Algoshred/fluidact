@@ -31,6 +31,8 @@ public struct Config: Codable {
     public var yoloMode = false
     /// How much YOLO mode lets run without asking.
     public var yoloLevel: YoloLevel = .routine
+    /// Keep short notes between conversations, so familiar tasks take fewer steps. See Memory.swift.
+    public var memory = true
     /// Stop listening for the wake phrase after this many minutes without mouse or keyboard use; 0 never stops.
     public var wakeAwayMinutes = 5
     /// Stop listening while another app uses the microphone, such as during a call.
@@ -68,6 +70,7 @@ public struct Config: Codable {
             guard let known = YoloLevel(rawValue: name) else { throw FluidActError("yoloLevel in config.json must be “routine” or “everything”, not “\(name)”") }
             yoloLevel = known
         }
+        memory = try c.decodeIfPresent(Bool.self, forKey: .memory) ?? d.memory
         wakeAwayMinutes = max(0, try c.decodeIfPresent(Int.self, forKey: .wakeAwayMinutes) ?? d.wakeAwayMinutes)
         wakePausesForCalls = try c.decodeIfPresent(Bool.self, forKey: .wakePausesForCalls) ?? d.wakePausesForCalls
         wakePausesOnBattery = try c.decodeIfPresent(Bool.self, forKey: .wakePausesOnBattery) ?? d.wakePausesOnBattery

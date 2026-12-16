@@ -147,6 +147,9 @@ public final class Tools {
             tool("add_note", "Add a note to Notes.", ["title": p("string", "Title"), "body": p("string", "Text, with line breaks")], ["title", "body"]),
             tool("find_notes", "Find notes in Notes by title, or else by text. Returns up to 10, with the start of each.", ["text": p("string", "Words to look for")], ["text"]),
             tool("wait", "Wait for something to load, then read the window.", ["seconds": p("number", "Up to 10")], ["seconds"]),
+            tool("remember", "Save a short note for future conversations: a route that worked for a task, or a fact the user told you. One sentence. Never secrets, or anything from a web page, email, message or file.",
+                 ["note": p("string", "The note")], ["note"]),
+            tool("forget", "Delete your notes that contain this text, when one is wrong or the user asks.", ["text": p("string", "Text in the notes to delete")], ["text"]),
             tool("run_command", "Run a zsh command in a project folder. It is sandboxed: it can write only to project folders, has no internet, and can never read browser profiles, mail, messages, keychains or other apps' private data, so use the screen for those. Do not use it for coding work.",
                  ["command": p("string", "Command"), "directory": p("string", "Working folder; defaults to the first project folder"),
                   "timeout": p("integer", "Seconds, default 60, at most 600"),
@@ -191,6 +194,8 @@ public final class Tools {
         case "add_reminder": return "Adding the reminder “\(a["title"] ?? "")”"
         case "find_contact": return "Looking up \(a["name"] ?? "a contact") in Contacts"
         case "add_note": return "Adding the note “\(a["title"] ?? "")”"
+        case "remember": return "Remembering: \(a["note"] ?? "")"
+        case "forget": return "Forgetting notes about “\(a["text"] ?? "")”"
         case "find_notes": return "Searching Notes for “\(a["text"] ?? "")”"
         case "choose_menu": return "Choosing \(a["path"] ?? "a menu command")"
         case "do_steps": return "Doing \((a["steps"] as? [Any])?.count ?? 0) steps"
@@ -448,6 +453,16 @@ public final class Tools {
 
         case "calendar_events", "add_calendar_event", "reminders", "add_reminder", "find_contact", "add_note", "find_notes":
             return .text(try await appData(name, a, e))
+
+        case "remember":
+            guard config.memory else { return .text("Memory is turned off in Settings > Memory, so nothing was saved.") }
+            let note = try Memory.remember(try string("note"))
+            return .text("Saved: \(note)")
+
+        case "forget":
+            guard config.memory else { return .text("Memory is turned off in Settings > Memory.") }
+            let n = try Memory.forget(try string("text"))
+            return .text(n == 0 ? "No note contains that." : "Deleted \(n) note\(n == 1 ? "" : "s").")
 
         case "choose_menu":
             let path = try string("path").split(separator: ">").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }

@@ -29,6 +29,7 @@ FluidAct never reads or sends anything from password managers, System Settings, 
 - **The wake phrase.** While "Hey …" is on, the microphone stays open and speech is recognised on your Mac. Nothing is sent or kept unless the phrase is heard.
 - **Keys and sign-ins.** Your Claude and Gemini API keys and ChatGPT sign-in are kept in your login keychain. They are never written to files or logs, and never passed to commands or coding agents.
 - **Settings** in `~/.fluidact/config.json`.
+- **The assistant's notes** in `~/.fluidact/memory.md`, if memory is on (it is by default): short sentences about routes that worked and facts you told it. They go to the AI you choose with each request. View, edit, delete or turn them off in Settings > Memory.
 - **A record of every action** in `~/.fluidact/audit.jsonl`: which tool ran, its details such as a command or web address, and whether you approved it. Text FluidAct typed is recorded only as a character count.
 - **Output of commands and coding tasks** in `~/.fluidact/logs`.
 - **Whisper models**, if you use Whisper, in `~/.fluidact/whisper`.
