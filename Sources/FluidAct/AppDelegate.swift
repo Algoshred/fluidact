@@ -596,7 +596,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // When to listen for the wake phrase matters to nothing else.
             var unchanged = config
             (unchanged.wakeAwayMinutes, unchanged.wakePausesForCalls, unchanged.wakePausesOnBattery) = (before.wakeAwayMinutes, before.wakePausesForCalls, before.wakePausesOnBattery)
-            guard (try? JSONEncoder().encode(unchanged)) != (try? JSONEncoder().encode(before)) else { return }
+            unchanged.yoloLevel = before.yoloLevel
+            // The YOLO level changes only what asks, so the conversation goes on.
+            guard (try? JSONEncoder().encode(unchanged)) != (try? JSONEncoder().encode(before)) else {
+                if config.yoloLevel != before.yoloLevel { tools?.update(config) }
+                return
+            }
             tools?.update(config)
             brain?.update(config)            // its instructions mention some of these
             let note = "Settings changed, so this is a new conversation."

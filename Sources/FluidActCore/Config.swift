@@ -29,6 +29,8 @@ public struct Config: Codable {
     public var blockedApps: [String] = []
     /// Run routine actions without asking. Has no effect until the user has also confirmed it in the panel.
     public var yoloMode = false
+    /// How much YOLO mode lets run without asking.
+    public var yoloLevel: YoloLevel = .routine
     /// Stop listening for the wake phrase after this many minutes without mouse or keyboard use; 0 never stops.
     public var wakeAwayMinutes = 5
     /// Stop listening while another app uses the microphone, such as during a call.
@@ -62,6 +64,10 @@ public struct Config: Codable {
         codingAgent = try c.decodeIfPresent(String.self, forKey: .codingAgent) ?? d.codingAgent
         blockedApps = try c.decodeIfPresent([String].self, forKey: .blockedApps) ?? d.blockedApps
         yoloMode = try c.decodeIfPresent(Bool.self, forKey: .yoloMode) ?? d.yoloMode
+        if let name = try c.decodeIfPresent(String.self, forKey: .yoloLevel) {
+            guard let known = YoloLevel(rawValue: name) else { throw FluidActError("yoloLevel in config.json must be “routine” or “everything”, not “\(name)”") }
+            yoloLevel = known
+        }
         wakeAwayMinutes = max(0, try c.decodeIfPresent(Int.self, forKey: .wakeAwayMinutes) ?? d.wakeAwayMinutes)
         wakePausesForCalls = try c.decodeIfPresent(Bool.self, forKey: .wakePausesForCalls) ?? d.wakePausesForCalls
         wakePausesOnBattery = try c.decodeIfPresent(Bool.self, forKey: .wakePausesOnBattery) ?? d.wakePausesOnBattery
@@ -154,4 +160,12 @@ public enum Env {
         }
         throw FluidActError("\(binary) is not installed or not on PATH")
     }
+}
+
+/// How much YOLO mode lets run without asking.
+public enum YoloLevel: String, Codable, CaseIterable, Sendable {
+    /// Routine actions: ordinary pages, pasting, common shortcuts, everyday commands, drafts.
+    case routine
+    /// Everything except deleting, sending, posting, paying, passwords and accounts, Return, and full-access commands.
+    case everything
 }

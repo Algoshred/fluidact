@@ -141,7 +141,7 @@ Off by default. It runs routine actions without asking, and still asks about sen
 
 | | With YOLO mode on |
 | --- | --- |
-| **No longer asks** | Ordinary `https` pages, including searches and pages kept after `?` or `#`, as in Gmail. Paste, cut, formatting and word deletion in text fields. Closing, quitting, switching and reopening tabs and apps. Return in a TextEdit, Notes, Pages or Word document. Typing several lines into a multi-line box, such as a post or an email draft; FluidAct types the line breaks as Shift-Return, which adds a line instead of sending. Adding events, reminders and notes. Clicking into text fields, buttons without a label, and buttons the AI marks as important whose label has no risky word. |
+| **No longer asks** | Ordinary `https` pages, including searches and pages kept after `?` or `#`, as in Gmail. Paste, cut, formatting and word deletion in text fields. Closing, quitting, switching and reopening tabs and apps. Return in a TextEdit, Notes, Pages or Word document. Typing several lines, such as a post or an email draft; FluidAct types the line breaks as Shift-Return, which adds a line instead of sending, or as spaces in a single-line field. Adding events, reminders and notes. Clicking into text fields, buttons without a label, and buttons the AI marks as important whose label has no risky word. |
 | | Sandboxed commands it knows can't delete or overwrite, such as `grep`, `find`, `git diff` and `git commit -m`. Also common builds and tests such as `swift build` and `npm test`, whose code could change or delete project files. |
 | | Coding tasks in project folders. |
 | **Still asks** | Deleting, overwriting, sending, posting, sharing, buying, installing, `git push`, force options and history rewriting. |
@@ -149,6 +149,8 @@ Off by default. It runs routine actions without asking, and still asks about sen
 | | Every full-access command, including builds, tests, `git fetch`, `git status` and plain reads. |
 | | Variables, substitutions, background jobs, writing to files with `>`, scripts, and programs it doesn't know. |
 | | Return anywhere else, typing in code editors, unfamiliar shortcuts, buttons whose label it can't read (such as non-Latin ones) and unlabelled ones the AI marks as important, links that aren't `https`, redirect to another address or carry what looks like data, such as a long code, an email address or a password, and files whose names suggest secrets. |
+
+**Levels.** While YOLO mode is on, Settings > Safety offers two levels. **Routine actions** is the table above. **Everything except deleting and posting** also lets any other click, shortcut, page and sandboxed command run without asking. It still asks before deleting, sending, posting, replying, sharing, buying or paying, before buttons and fields about passwords or accounts, before pressing Return, before downloads, and before full-access commands, `git push` and commands that delete or overwrite. Set it in the settings file with `"yoloLevel": "everything"`.
 
 Everything refused in normal mode is still refused. Stopping, preview and the action log work as before, and the log marks each action that ran without asking because of this mode.
 

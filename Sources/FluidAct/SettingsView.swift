@@ -185,7 +185,18 @@ struct SettingsView: View {
         if model.confirmingYolo { Section { YoloCard(model: model) } }
         Section {
             Toggle("YOLO mode", isOn: Binding { model.yolo } set: { $0 ? (model.confirmingYolo = true) : model.setYolo(false) })
-        } footer: { note("Runs routine actions without asking. Deleting, sending, buying and full-access commands still ask.") }
+            if model.yolo {
+                Picker("Run without asking", selection: Binding { model.settings.yoloLevel } set: { level in model.change { $0.yoloLevel = level } }) {
+                    Text("Routine actions").tag(YoloLevel.routine)
+                    Text("Everything except deleting and posting").tag(YoloLevel.everything)
+                }
+                .pickerStyle(.radioGroup)
+            }
+        } footer: {
+            note(model.yolo && model.settings.yoloLevel == .everything
+                 ? "Runs everything without asking, except deleting, sending, posting, buying, passwords and accounts, pressing Return, and full-access commands."
+                 : "Runs routine actions without asking. Deleting, sending, buying and full-access commands still ask.")
+        }
         Section {
             Toggle("Preview only", isOn: Binding { model.preview } set: { model.setPreview($0) })
         } footer: { note("\(model.name) reads the screen and says what it would do, but changes nothing.") }

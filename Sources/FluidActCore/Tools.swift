@@ -317,7 +317,7 @@ public final class Tools {
             return ("Clicked", 300)
 
         case "type_text":
-            let text = try string("text")
+            var text = try string("text")
             try mac.requireControl()
             let app = try usableFrontApp()
             // Click the field first, so the check below sees the field the text goes into. The click is checked on its own.
@@ -326,6 +326,10 @@ public final class Tools {
                 try await Task.sleep(nanoseconds: 120_000_000)
             }
             let focus = policy.yolo ? mac.focus(app) : Mac.Focus()
+            // A line break in a single-line field would submit it, so YOLO mode types a space there instead of asking.
+            if policy.yolo, focus.isText, !focus.isMultiline, text.contains(where: \.isNewline) {
+                text = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+            }
             try await gate(policy.typing(text, app: app.localizedName ?? "the app", bundleID: app.bundleIdentifier,
                                          multiline: focus.isMultiline, field: focus.label), detail: text, e)
             try await ready(e, expecting: app.processIdentifier)
