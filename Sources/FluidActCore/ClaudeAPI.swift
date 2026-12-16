@@ -59,6 +59,8 @@ public struct ClaudeAPI: Wire {
         return r
     }
 
+    func warm(_ config: Config) async { await session.connect("https://api.anthropic.com/") }
+
     func user(_ text: String) -> JSON { ["role": "user", "content": [["type": "text", "text": text] as JSON]] }
 
     func results(_ r: [(id: String, result: ToolResult)]) -> [JSON] {

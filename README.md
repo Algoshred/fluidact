@@ -111,7 +111,9 @@ It can also choose commands from the menu bar, such as **File > New Note**, whic
 
 ### Instant commands
 
-Simple requests run at once, without asking the AI: "scroll down" (or "a little", "a lot"), "go to the top", "zoom in", "undo", "copy", "paste", "select all", "save", "open Safari" (an exact app name), "press command shift t", "type hello", and "again" or "a little more" to repeat the last one. In a browser, "next tab", "new tab", "close tab", "go back", "reload" and "find" work too. They go through the same safety checks as everything else. Anything longer goes to the AI, which is told what was already done.
+Simple requests run at once, without asking the AI: "scroll down" (or "a little", "a lot"), "go to the top", "zoom in", "undo", "copy", "paste", "select all", "save", "open Safari" (an exact app name), "press command shift t", "type hello", and "again" or "a little more" to repeat the last one. In a browser, "next tab", "new tab", "close tab", "go back", "reload" and "find" work too. They go through the same safety checks as everything else. Anything longer goes to the AI, which is told what was already done. Listening also ends after a shorter pause once what you said is a whole command like these.
+
+To save more time, FluidAct connects to the AI as soon as it hears its name, while you are still speaking, and keeps Claude Code started between requests, even after you stop one.
 
 ### Memory
 

@@ -6,6 +6,8 @@ import Security
 public protocol Planner: AnyObject {
     /// Gets ready ahead of the first request, so that request doesn't wait.
     func prepare()
+    /// The user has started speaking to the assistant, so a request is coming: be ready for it.
+    func warm()
     func send(_ text: String)
     /// Ends the current turn. The next message continues the same conversation.
     func stop()

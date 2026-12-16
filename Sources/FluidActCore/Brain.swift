@@ -57,14 +57,16 @@ public final class Brain: Planner {
 
     /// Applies new settings. Starts a new conversation, because instructions are fixed when one begins.
     public func update(_ new: Config) {
-        stop()
+        end(restart: false)
         queue.async { [self] in config = new; sessionID = nil }
         prepare()
     }
 
-    public func close() { stop(); server.close() }
+    public func close() { end(restart: false); server.close() }
 
     /// Starts the planner ahead of the first request, so that request doesn't wait for it.
+    public func warm() { prepare() }
+
     public func prepare() {
         queue.async { [self] in if process?.isRunning != true { try? start() } }
     }
@@ -87,7 +89,9 @@ public final class Brain: Planner {
     }
 
     /// Ends the current turn. The next message resumes the same conversation.
-    public func stop() {
+    public func stop() { end(restart: true) }
+
+    private func end(restart: Bool) {
         queue.async { [self] in
             let wasBusy = busy
             busy = false
@@ -95,6 +99,8 @@ public final class Brain: Planner {
             process = nil; input = nil
             if wasBusy { onEvent(.finished(error: "Stopped")) }
         }
+        // Start again right away, resuming the conversation, so the next request doesn't wait for it.
+        if restart { prepare() }
     }
 
     private func start() throws {

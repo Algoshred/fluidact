@@ -5,6 +5,18 @@ protocol Wire {
     func user(_ text: String) -> JSON
     func results(_ r: [(id: String, result: ToolResult)]) -> [JSON]
     func request(_ config: Config, _ history: [JSON], onText: (String) -> Void) async throws -> Reply
+    /// Opens the connection ahead of the request, so the request doesn't wait for it.
+    func warm(_ config: Config) async
+}
+
+extension URLSession {
+    /// Connects to a host with a request that carries no key or data, so a request soon after reuses the connection.
+    func connect(_ url: String) async {
+        var r = URLRequest(url: URL(string: url)!)
+        r.httpMethod = "HEAD"
+        r.timeoutInterval = 5
+        _ = try? await data(for: r)
+    }
 }
 
 struct Reply {
@@ -54,6 +66,16 @@ public final class APIPlanner: Planner {
     // MARK: Planner
 
     public func prepare() {}
+
+    private var warmed = Date.distantPast
+    public func warm() {
+        // Connections stay open for a while, so once is enough for a request that follows soon.
+        let (go, config) = lock.withLock { () -> (Bool, Config) in
+            defer { if Date().timeIntervalSince(warmed) > 20 { warmed = Date() } }
+            return (Date().timeIntervalSince(warmed) > 20, self.config)
+        }
+        if go { Task.detached(priority: .userInitiated) { [wire] in await wire.warm(config) } }
+    }
     public func close() { stop() }
 
     public func update(_ new: Config) {

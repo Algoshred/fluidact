@@ -8,6 +8,12 @@ final class WakeListener {
     /// Heard the phrase. The text is whatever came after it, possibly nothing. Called once, then listening stops.
     var onWake: (String) -> Void = { _ in }
     var onError: (String) -> Void = { _ in }
+    /// Heard the phrase while the person is still talking, so a request is likely. Called on the main thread.
+    var onPhrase: () -> Void = {}
+    /// Whether the words after the phrase are already a whole request, such as "scroll down", so a shorter pause ends it.
+    /// Called on the listener's queue, only when those words change.
+    var isComplete: (String) -> Bool = { _ in false }
+    private var checked: (text: String, complete: Bool) = ("", false)
     /// Everything recognised, for `--wake-test` only.
     var onHeard: ((String, Error?) -> Void)?
 
@@ -101,7 +107,9 @@ final class WakeListener {
 
         // After the phrase, allow a natural pause before taking the request as finished.
         let after = segment.flatMap(remainder)
-        switch gate.feed(level: level, seconds: seconds, patience: after.map { $0.isEmpty ? 0.9 : 1.4 } ?? 0.8) {
+        if let after, after != checked.text { checked = (after, isComplete(after)) }
+        let patience = after.map { $0.isEmpty ? 0.9 : checked.complete ? 0.5 : 1.4 } ?? 0.8
+        switch gate.feed(level: level, seconds: seconds, patience: patience) {
         case .began:
             begin()
             recent.forEach { segment?.request.append($0.buffer) }
@@ -139,7 +147,10 @@ final class WakeListener {
                 guard let self, let s, !s.done else { return }
                 if guesses.contains(where: { !$0.isEmpty }) {
                     s.guesses = guesses
-                    if self.match(s) != nil { s.heardPhrase = true }
+                    if self.match(s) != nil {
+                        if !s.heardPhrase { DispatchQueue.main.async { self.onPhrase() } }
+                        s.heardPhrase = true
+                    }
                 }
                 self.onHeard?(guesses.joined(separator: " | "), error)
                 if final || error != nil { self.finish(s) }

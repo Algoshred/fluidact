@@ -40,6 +40,13 @@ struct ChatGPT: Wire {
         return try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes])
     }
 
+    func warm(_ config: Config) async {
+        async let connected: Void = session.connect("https://api.openai.com/")
+        // The sign-in and the default model are looked up before each request; this has them ready.
+        if let token = try? await account.token(), config.chatgptModel == nil { _ = try? await account.defaultModel(token) }
+        await connected
+    }
+
     func request(_ config: Config, _ history: [JSON], onText: (String) -> Void) async throws -> Reply {
         var renewed = false
         while true {

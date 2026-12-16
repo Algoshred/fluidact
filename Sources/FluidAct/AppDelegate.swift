@@ -1,3 +1,4 @@
+import os
 import AppKit
 import Carbon.HIToolbox
 import Combine
@@ -197,7 +198,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var tools: Tools?
     private var brain: Planner?
     /// The last request done without the model, for "again" and "more".
-    private var lastInstant: Instant?
+    private var lastInstant: Instant? {
+        didSet { let context = (model.name, lastInstant); instantContext.withLock { $0 = context } }
+    }
+    /// The name and last instant command, for the listeners, which check what they hear off the main thread.
+    private nonisolated let instantContext = OSAllocatedUnfairLock<(String, Instant?)>(initialState: ("", nil))
     /// What was done without the model since its last turn, so it knows on the next one.
     private var doneInstantly: [String] = []
     private var signInTask: Task<Void, Never>?
@@ -510,6 +515,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.draft = ""
         model.listening = true; model.transcribing = false
         showListening(true)
+        if model.training == nil { brain?.warm() }
         listener.start(appleOnly: model.training != nil)
     }
 
@@ -531,6 +537,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         brain = new
         new.prepare()
         model.usingPlan = config.provider == .chatgpt
+    }
+
+    /// Whether these words are a whole instant command, so listening can end after a shorter pause.
+    /// Typing is left out: people pause while dictating. Safe to call from any thread.
+    private nonisolated func isWholeRequest(_ text: String) -> Bool {
+        let (name, last) = instantContext.withLock { $0 }
+        guard let instant = Instant.parse(text, name: name, app: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+                                          last: last, isApp: Mac.hasApp(named:)) else { return false }
+        return !instant.steps.contains { $0.tool == "type_text" }
     }
 
     /// Simple requests, such as "scroll down", run at once with no model. Each step still goes through the safety checks.
@@ -777,6 +792,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Wake phrase
 
     private func watchForWake() {
+        let name = model.name
+        instantContext.withLock { $0.0 = name }
+        wake.onPhrase = { [weak self] in self?.brain?.warm() }
+        wake.isComplete = { [weak self] in self?.isWholeRequest($0) ?? false }
+        listener.isComplete = { [weak self] in self?.isWholeRequest($0) ?? false }
         wake.onWake = { [weak self] rest in
             guard let self else { return }
             self.wake.stop()
@@ -906,6 +926,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             var config = try Config.load()   // keeps any edits made to the file since launch
             config.assistantName = name
+            instantContext.withLock { $0.0 = name }
             if name != model.name { config.wakeWord = false; config.wakePhrases = []; config.wakeAsked = false }
             try config.save()
             model.settings = config

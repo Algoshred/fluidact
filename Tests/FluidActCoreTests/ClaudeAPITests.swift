@@ -77,6 +77,17 @@ final class ClaudeAPITests: XCTestCase {
     private func messages(_ i: Int) -> [JSON] { FakeAPI.requests[i].body["messages"] as? [JSON] ?? [] }
     private func content(_ m: JSON) -> [JSON] { m["content"] as? [JSON] ?? [] }
 
+    func testWarmConnectsWithoutKeyOrDataAndOnlyOnce() async throws {
+        let api = make()
+        api.warm(); api.warm()
+        for _ in 0..<50 where FakeAPI.lock.withLock({ FakeAPI.requests.isEmpty }) { try await Task.sleep(nanoseconds: 20_000_000) }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        let sent = FakeAPI.lock.withLock { FakeAPI.requests }
+        XCTAssertEqual(sent.count, 1)
+        XCTAssertNil(sent.first?.headers["x-api-key"])
+        XCTAssertTrue(sent.first?.body.isEmpty ?? false)
+    }
+
     func testToolLoopKeepsHistoryIntact() throws {
         FakeAPI.replies = [
             sse([thinking("sig1"), text("Open", "ing."), use("a", "open_app", "{\"na", "me\":\"Notes\"}"), use("b", "screenshot")], stop: "tool_use"),

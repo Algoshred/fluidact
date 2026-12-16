@@ -28,6 +28,9 @@ final class Listener {
     /// Used instead of Apple's recogniser whenever it is ready.
     var whisper: Whisper?
     var onText: (String) -> Void = { _ in }
+    /// Whether what was heard is already a whole request, such as "scroll down", so a shorter pause ends it.
+    var isComplete: (String) -> Bool = { _ in false }
+    private var complete = false
     var onEnd: (_ text: String, _ error: String?) -> Void = { _, _ in }
     /// Whisper has started on the recording. The microphone is off by now.
     var onTranscribing: () -> Void = {}
@@ -60,7 +63,7 @@ final class Listener {
     /// `appleOnly` is for learning the wake phrase, which has to be heard the way the wake phrase listener will hear it.
     func start(appleOnly: Bool = false) {
         cancel()
-        guesses = []
+        guesses = []; complete = false
         let mine = session
         SFSpeechRecognizer.requestAuthorization { speech in
             AVCaptureDevice.requestAccess(for: .audio) { mic in
@@ -97,7 +100,7 @@ final class Listener {
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             guard let self, !self.finishing else { return }
             let quiet = Date().timeIntervalSince(self.lastChange)
-            if quiet > (self.text.isEmpty ? 8 : 1.4) { self.finish() }
+            if quiet > (self.text.isEmpty ? 8 : self.complete ? 0.6 : 1.4) { self.finish() }
         }
     }
 
@@ -110,6 +113,7 @@ final class Listener {
                 if let heard, !heard.isEmpty { self.guesses = [heard] + all.filter { $0 != heard } }
                 if let heard, !heard.isEmpty, heard != self.text {
                     self.text = heard; self.lastChange = Date(); self.onText(heard)
+                    self.complete = self.isComplete(heard)
                 }
                 if final { self.end(self.text, nil) }
                 // Ending with no words is reported as an error; that is just silence.
