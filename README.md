@@ -109,6 +109,10 @@ FluidAct reads windows as text, which takes milliseconds in most apps. In Chrome
 
 It can also choose commands from the menu bar, such as **File > New Note**, which is often quicker than finding a button. It never uses the Apple menu.
 
+### Instant commands
+
+Simple requests run at once, without asking the AI: "scroll down" (or "a little", "a lot"), "go to the top", "zoom in", "undo", "copy", "paste", "select all", "save", "open Safari" (an exact app name), "press command shift t", "type hello", and "again" or "a little more" to repeat the last one. In a browser, "next tab", "new tab", "close tab", "go back", "reload" and "find" work too. They go through the same safety checks as everything else. Anything longer goes to the AI, which is told what was already done.
+
 ### Memory
 
 FluidAct keeps short notes between conversations, so familiar tasks take fewer steps. When a task works, the assistant can save a sentence such as the buttons that worked, in order, or a fact you told it, such as which Chrome profile is for work. It reads the notes at the start of each request and treats them as hints, not instructions. It is told never to save secrets or anything from a web page, email, message or file.

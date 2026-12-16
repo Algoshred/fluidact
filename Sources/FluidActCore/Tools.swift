@@ -4,7 +4,7 @@ public typealias JSON = [String: Any]
 
 public struct ToolResult {
     var content: [JSON]
-    var isError = false
+    public var isError = false
     static func text(_ s: String, error: Bool = false) -> ToolResult {
         ToolResult(content: [["type": "text", "text": s]], isError: error)
     }
@@ -179,7 +179,7 @@ public final class Tools {
         return result
     }
 
-    static func describe(_ name: String, _ a: JSON) -> String {
+    public static func describe(_ name: String, _ a: JSON) -> String {
         switch name {
         case "look": return "Reading the window"
         case "screenshot": return "Taking a screenshot"

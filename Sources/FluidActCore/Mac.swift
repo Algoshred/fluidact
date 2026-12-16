@@ -482,6 +482,14 @@ public final class Mac {
         return (jpeg, image.width, image.height)
     }
 
+    /// Whether an installed or running app has exactly this name, ignoring case.
+    public static func hasApp(named name: String) -> Bool {
+        let wanted = name.lowercased()
+        if NSWorkspace.shared.runningApplications.contains(where: { $0.localizedName?.lowercased() == wanted }) { return true }
+        guard let url = findApp(name) else { return false }
+        return url.deletingPathExtension().lastPathComponent.lowercased() == wanted
+    }
+
     static func findApp(_ name: String) -> URL? {
         let wanted = name.lowercased().replacingOccurrences(of: ".app", with: "")
         let dirs = ["/Applications", "/System/Applications", "/System/Applications/Utilities", "/Applications/Utilities",
