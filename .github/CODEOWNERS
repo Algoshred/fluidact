@@ -1,0 +1,18 @@
+# Changes to these files decide what FluidAct may do without asking, so a maintainer reviews them.
+# GitHub asks these people for a review; add more maintainers as the project grows.
+
+/Sources/FluidActCore/Policy.swift          @cv-arun
+/Sources/FluidActCore/Yolo.swift            @cv-arun
+/Sources/FluidActCore/Sandbox.swift         @cv-arun
+/Sources/FluidActCore/Tools.swift           @cv-arun
+/Sources/FluidActCore/Runner.swift          @cv-arun
+/Sources/FluidActCore/StopKey.swift         @cv-arun
+/Sources/FluidActCore/MCP.swift             @cv-arun
+/Sources/FluidActCore/AppData.swift         @cv-arun
+/Sources/FluidActCore/Planner.swift         @cv-arun
+/Sources/FluidActCore/ChatGPTAccount.swift  @cv-arun
+/Resources/                                 @cv-arun
+/scripts/                                   @cv-arun
+/.github/                                   @cv-arun
+/SECURITY.md                                @cv-arun
+/PRIVACY.md                                 @cv-arun
