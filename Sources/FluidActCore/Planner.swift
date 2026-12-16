@@ -15,7 +15,7 @@ public protocol Planner: AnyObject {
 }
 
 public enum Provider: String, Codable {
-    case anthropic, chatgpt
+    case anthropic, chatgpt, gemini
     case claudeCode = "claude-code"
 }
 
@@ -24,6 +24,7 @@ public func makePlanner(_ config: Config, tools: Tools, onEvent: @escaping (Brai
     case .claudeCode: return Brain(config: config, server: try MCPServer(tools: tools), onEvent: onEvent)
     case .anthropic: return APIPlanner(ClaudeAPI(), config: config, tools: tools, onEvent: onEvent)
     case .chatgpt: return APIPlanner(ChatGPT(), config: config, tools: tools, onEvent: onEvent)
+    case .gemini: return APIPlanner(Gemini(), config: config, tools: tools, onEvent: onEvent)
     }
 }
 

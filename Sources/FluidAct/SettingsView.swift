@@ -111,7 +111,13 @@ struct SettingsView: View {
     @ViewBuilder private var ai: some View {
         Section { ProviderChooser(model: model) }
         Section {
-            if model.settings.provider == .chatgpt {
+            if model.settings.provider == .gemini {
+                Picker("Model", selection: bind(\.geminiModel)) {
+                    Text("Newest Flash (recommended)").tag(String?.none)
+                    ForEach(model.geminiModels, id: \.id) { Text("\($0.name)  ·  \($0.id)").tag(String?.some($0.id)) }
+                    if let m = model.settings.geminiModel, !model.geminiModels.contains(where: { $0.id == m }) { Text(m).tag(String?.some(m)) }
+                }
+            } else if model.settings.provider == .chatgpt {
                 Picker("Model", selection: bind(\.chatgptModel)) {
                     Text("Recommended by OpenAI").tag(String?.none)
                     ForEach(model.chatModels, id: \.slug) { Text($0.name).tag(String?.some($0.slug)) }

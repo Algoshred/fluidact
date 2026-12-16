@@ -42,11 +42,12 @@ final class Model: ObservableObject {
     @Published var choosingProvider = false
     @Published var checkingKey = false
     @Published var providerProblem: String?
-    var useKey: (String) -> Void = { _ in }
+    /// Connects with a provider's API key; an empty one means the key already saved.
+    var useKey: (Provider, String) -> Void = { _, _ in }
     var useClaudeCode: () -> Void = {}
     /// Switches to the ChatGPT account that is already signed in.
     var useChatGPT: () -> Void = {}
-    var removeKey: () -> Void = {}
+    var removeKey: (Provider) -> Void = { _ in }
     /// Requests are paid for by the user's ChatGPT plan.
     @Published var usingPlan = false
     /// Explain that once, after the first sign-in.
@@ -64,6 +65,8 @@ final class Model: ObservableObject {
     @Published var settingsProblem: String?
     var openSettings: (SettingsTab?) -> Void = { _ in }
     @Published var hasKey = false
+    @Published var hasGeminiKey = false
+    @Published var geminiModels: [(id: String, name: String)] = []
     @Published var chatModels: [(slug: String, name: String)] = []
     var loadChatModels: () -> Void = {}
     @Published var opensAtLogin = false
@@ -101,6 +104,7 @@ final class Model: ObservableObject {
         switch settings.provider {
         case .chatgpt: return "ChatGPT plan"
         case .anthropic: return "Claude API"
+        case .gemini: return "Gemini API"
         case .claudeCode: return "Claude Code"
         case nil: return "Choose an AI"
         }
@@ -329,11 +333,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.setYolo = { [weak self] in self?.setYolo($0) }
             self.tools = tools
             try connect(config)
-            model.choosingProvider = config.provider == nil || (config.provider == .anthropic && !Keys.exists(.anthropic))
-            model.useKey = { [weak self] in self?.useKey($0) }
+            model.choosingProvider = config.provider.map { [.anthropic, .gemini].contains($0) && !Keys.exists($0) } ?? true
+            model.useKey = { [weak self] in self?.useKey($1, for: $0) }
             model.useClaudeCode = { [weak self] in self?.choose(.claudeCode) }
             model.useChatGPT = { [weak self] in self?.choose(.chatgpt) }
-            model.removeKey = { [weak self] in self?.removeKey() }
+            model.removeKey = { [weak self] in self?.removeKey($0) }
             model.signIn = { [weak self] in self?.signIn(new: $0) }
             model.cancelSignIn = { [weak self] in self?.signInTask?.cancel() }
             model.signOut = { [weak self] in self?.signOut() }
@@ -535,6 +539,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func connectSettings() {
         model.hasKey = Keys.exists(.anthropic)
+        model.hasGeminiKey = Keys.exists(.gemini)
         model.opensAtLogin = SMAppService.mainApp.status == .enabled
         model.openSettings = { [weak self] tab in if let tab { self?.model.settingsTab = tab }; self?.showSettings() }
         model.hide = { [weak self] in self?.panel.orderOut(nil) }
@@ -549,7 +554,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.setWake = { [weak self] on in if on != self?.wakeOn { self?.toggleWake() } }
         model.showLog = { NSWorkspace.shared.activateFileViewerSelecting([Config.home.appendingPathComponent("audit.jsonl")]) }
         model.loadChatModels = { [weak self] in
-            guard let model = self?.model, model.settings.provider == .chatgpt, model.chatModels.isEmpty else { return }
+            guard let model = self?.model else { return }
+            if model.settings.provider == .gemini, model.geminiModels.isEmpty, let key = Keys.read(.gemini) {
+                Task { @MainActor in model.geminiModels = ((try? await Gemini.models(key: key)) ?? []).map { ($0.id, $0.name) } }
+            }
+            guard model.settings.provider == .chatgpt, model.chatModels.isEmpty else { return }
             Task { @MainActor in model.chatModels = (try? await ChatGPTAccount.shared.models()) ?? [] }
         }
         model.setOpensAtLogin = { [weak self] on in
@@ -620,18 +629,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Empty means the key that is already saved.
-    private func useKey(_ typed: String) {
+    private func useKey(_ typed: String, for provider: Provider) {
         let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let key = typed.isEmpty ? Keys.read(.anthropic) : typed else { model.providerProblem = "Enter your API key."; return }
+        guard let key = typed.isEmpty ? Keys.read(provider) : typed else { model.providerProblem = "Enter your API key."; return }
         guard !model.checkingKey else { return }
         model.checkingKey = true; model.providerProblem = nil
         Task { @MainActor in
             defer { model.checkingKey = false }
             do {
-                if let why = await ClaudeAPI.problem(withKey: key, model: try Config.load().model) { model.providerProblem = why; return }
-                if !typed.isEmpty { try Keys.save(key, for: .anthropic) }
-                model.hasKey = true
-                choose(.anthropic)
+                let why = provider == .gemini ? await Gemini.problem(withKey: key) : await ClaudeAPI.problem(withKey: key, model: try Config.load().model)
+                if let why { model.providerProblem = why; return }
+                if !typed.isEmpty { try Keys.save(key, for: provider) }
+                if provider == .gemini { model.hasGeminiKey = true; model.geminiModels = [] } else { model.hasKey = true }
+                choose(provider)
             } catch { model.providerProblem = error.localizedDescription }
         }
     }
@@ -676,14 +686,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try connect(config)
             model.choosingProvider = false; model.providerProblem = nil
             model.add(.activity, [
-                .anthropic: "Connected to the Claude API with your key.", .chatgpt: "Connected to ChatGPT.", .claudeCode: "Using Claude Code on this Mac.",
+                .anthropic: "Connected to the Claude API with your key.", .gemini: "Connected to the Gemini API with your key.", .chatgpt: "Connected to ChatGPT.", .claudeCode: "Using Claude Code on this Mac.",
             ][provider]!)
         } catch { model.providerProblem = error.localizedDescription }
     }
 
-    private func removeKey() {
-        Keys.remove(.anthropic)
-        model.hasKey = false
+    private func removeKey(_ provider: Provider) {
+        Keys.remove(provider)
+        if provider == .gemini { model.hasGeminiKey = false; model.geminiModels = [] } else { model.hasKey = false }
         model.providerProblem = "The saved key was removed from your keychain."
     }
 

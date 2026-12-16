@@ -165,7 +165,7 @@ import SwiftUI
                 Text("Say “Hey” and a name you choose. It uses your apps, Calendar and Notes, runs terminal commands and hands coding to Claude Code or Codex.")
                     .font(.system(size: 17)).foregroundStyle(.white.opacity(0.65)).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
-                    ForEach(["ChatGPT", "Claude", "Claude Code", "Apache 2.0"], id: \.self) { t in
+                    ForEach(["ChatGPT", "Claude", "Gemini", "Claude Code", "Apache 2.0"], id: \.self) { t in
                         Text(t).font(.system(size: 13, weight: .medium)).padding(.horizontal, 10).padding(.vertical, 5)
                             .background(.white.opacity(0.08), in: Capsule()).overlay(Capsule().strokeBorder(.white.opacity(0.15)))
                     }
@@ -226,7 +226,7 @@ import SwiftUI
     RunLoop.main.run(until: Date().addingTimeInterval(0.1))
     picture("approval", p, dark: true, PanelView(model: asking))
     asking.answer(.deny)
-    for p in [Provider.chatgpt, .anthropic] {
+    for p in [Provider.chatgpt, .anthropic, .gemini] {
         picture("chooser-\(p.rawValue)", NSSize(width: 460, height: 420), dark: true, ProviderChooser(model: model { $0.hasKey = true; $0.chatGPT = .init(email: "you@example.com", signedIn: true, known: true) }, open: p).padding())
     }
     picture("settings-voice-paused", s, dark: true, SettingsView(model: model { $0.settingsTab = .voice; $0.wakePause = .microphone("zoom.us") }))

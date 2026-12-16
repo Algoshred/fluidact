@@ -27,7 +27,7 @@ It reads the screen through macOS Accessibility, clicks and types like you would
 If you want an assistant that operates your Mac, like OpenAI's Skydive, but one you can read, change and run your own way, FluidAct is built for that:
 
 - **Open source** under Apache 2.0. Every safety rule is in the code, with tests.
-- **Your choice of AI:** your ChatGPT plan, your own Claude API key, or Claude Code on your Mac.
+- **Your choice of AI:** your ChatGPT plan, your own Claude or Gemini API key, or Claude Code on your Mac.
 - **Beyond the screen:** it runs commands in a sandbox, hands coding tasks to Claude Code or Codex, and works with Calendar, Reminders, Contacts and Notes directly.
 - **Your name for it:** call it whatever you like, and wake it with "Hey" and that name.
 - **Runs on your Mac,** with speech recognised on the device and nothing sent to us.
@@ -36,7 +36,7 @@ If you want an assistant that operates your Mac, like OpenAI's Skydive, but one 
 
 - macOS 14 Sonoma or later
 - Xcode 16 or later, to build it (the full Xcode app, or just its command line tools: `xcode-select --install`)
-- One of: a ChatGPT Plus or Pro account, a Claude API key, or Claude Code installed on your Mac
+- One of: a ChatGPT Plus or Pro account, a Claude API key, a Google Gemini API key, or Claude Code installed on your Mac
 - For coding tasks: Claude Code or Codex, installed and signed in
 
 ## Install
@@ -81,7 +81,7 @@ If you have an Apple Development certificate, builds are signed with it and macO
 
 1. **Name it.** FluidAct asks what to call your assistant. The default is Barnaby.
 2. **Allow access.** Click **Allow** in the panel and turn on FluidAct under **Accessibility** and **Screen Recording** in System Settings. Reopen FluidAct after allowing Screen Recording.
-3. **Choose the AI** behind it: ChatGPT, a Claude API key or Claude Code.
+3. **Choose the AI** behind it: ChatGPT, a Claude or Gemini API key, or Claude Code.
 4. **Teach it your voice**, if you want to wake it by name. Say "Hey" and its name three times.
 5. **Add a project folder** in **Settings > Projects**, if you want it to run commands or write code.
 
@@ -115,6 +115,7 @@ Open **Settings > AI** and click the one you want. Once you've signed in or save
 
 - **ChatGPT.** Sign in with a Plus or Pro account and requests use your plan. This uses OpenAI's Sign in with ChatGPT for open-source apps, which is a preview.
 - **Claude API key.** Anthropic bills the key for what you use.
+- **Google Gemini API key**, from [Google AI Studio](https://aistudio.google.com/apikey). Google bills the key for what you use, or applies its free tier's limits. FluidAct uses the newest stable Gemini Flash model your key can use; you can choose another, such as Pro, in Settings > AI.
 - **Claude Code**, if it is installed and signed in on this Mac.
 
 The same page sets the model and how much it thinks. A faster model and less thinking make each step quicker.
@@ -194,7 +195,7 @@ Quit FluidAct, then delete `/Applications/FluidAct.app` and the `~/.fluidact` fo
 
 The code is a Swift package. `Sources/FluidActCore` holds everything that can be tested without a screen, and `Sources/FluidAct` the app.
 
-- `APIPlanner` runs the conversation over the ChatGPT or Claude API. `Brain` uses Claude Code instead, with its built-in tools off.
+- `APIPlanner` runs the conversation over the ChatGPT, Claude or Gemini API. `Brain` uses Claude Code instead, with its built-in tools off.
 - `MCPServer` gives Claude Code FluidAct's tools over a private Unix socket.
 - `Policy` decides what runs, what asks and what is refused. These are fixed rules, not model output.
 - `Tools` carries out each action, and `Mac` reads windows and menus through Accessibility, falling back to screenshots.
@@ -221,4 +222,4 @@ Bug reports, ideas and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBU
 
 Copyright 2026 Algoshred Technologies Private Limited. Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for included software.
 
-OpenAI, ChatGPT, Codex and Skydive are trademarks of OpenAI. Claude and Claude Code are trademarks of Anthropic. FluidAct is not affiliated with or endorsed by either company.
+OpenAI, ChatGPT, Codex and Skydive are trademarks of OpenAI. Claude and Claude Code are trademarks of Anthropic. Google and Gemini are trademarks of Google. FluidAct is not affiliated with or endorsed by any of them.
