@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/icon.png" width="128" alt="FluidAct icon"></p>
+<p align="center"><img src="docs/images/banner.png" alt="FluidAct, the open-source alternative to OpenAI Skydive for macOS, with its panel showing a calendar question and a new reminder"></p>
 
 <h1 align="center">FluidAct</h1>
 
@@ -9,8 +9,6 @@
 <img src="https://img.shields.io/badge/macOS-14%2B-black" alt="macOS 14 or later">
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache%202.0-blue" alt="Apache 2.0 licence"></a>
 </p>
-
-<p align="center"><img src="docs/images/welcome-dark.png" width="340" alt="The FluidAct panel, ready for a request"> <img src="docs/images/approval.png" width="340" alt="FluidAct asking before running a command with full access"></p>
 
 Give your assistant a name, then ask it to do things, by typing or by saying "Hey" and its name:
 
@@ -79,6 +77,8 @@ If you have an Apple Development certificate, builds are signed with it and macO
 
 ## First steps
 
+<p align="center"><img src="docs/images/welcome-dark.png" width="340" alt="The FluidAct panel, ready for a request, with example requests"></p>
+
 1. **Name it.** FluidAct asks what to call your assistant. The default is Barnaby.
 2. **Allow access.** Click **Allow** in the panel and turn on FluidAct under **Accessibility** and **Screen Recording** in System Settings. Reopen FluidAct after allowing Screen Recording.
 3. **Choose the AI** behind it: ChatGPT, a Claude API key or Claude Code.
@@ -87,7 +87,7 @@ If you have an Apple Development certificate, builds are signed with it and macO
 
 ## Using it
 
-<p align="center"><img src="docs/images/chat-light.png" width="340" alt="A conversation, with the steps FluidAct took"> <img src="docs/images/pills.png" width="340" alt="The minimized pill while waiting, listening and working"></p>
+<p align="center"><img src="docs/images/chat.png" width="340" alt="A conversation: FluidAct checks the calendar and adds a reminder"> <img src="docs/images/pill.png" width="340" alt="The minimized pill while waiting, listening, working, replying and paused"></p>
 
 - **⌥Space** shows or hides the panel.
 - **⌥⇧Space**, the microphone button or "Hey …" starts listening. FluidAct sends your request when you pause. Talking while it works interrupts it, but leaves coding tasks running.
@@ -122,6 +122,8 @@ The same page sets the model and how much it thinks. A faster model and less thi
 Keys and sign-ins are kept in your login keychain, not in the settings file, and are not passed to commands or coding agents. Coding tasks always use Claude Code or Codex, with their own sign-in.
 
 ## Safety
+
+<p align="center"><img src="docs/images/approval.png" width="340" alt="FluidAct asking before running a command with full access"></p>
 
 - **Commands are sandboxed.** They can write only to project folders and caches, and can't use the internet, read common secrets (SSH keys, browser data, keychains) or control other apps. A command can ask for full access, which always needs a click.
 - **Some commands are refused outright,** such as `sudo`, wiping your home folder, or piping a download into a shell. This list is a backstop; the sandbox does the real work.

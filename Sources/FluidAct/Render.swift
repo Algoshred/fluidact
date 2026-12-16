@@ -83,8 +83,8 @@ import SwiftUI
 
 /// `FluidAct --render <folder>`: draws each screen to a picture, to check the design without opening the app.
 @MainActor func renderScreens(_ folder: String) {
-    func picture<V: View>(_ name: String, _ size: NSSize, dark: Bool, _ view: V) {
-        let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -9000, y: -9000), size: size), styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: false)
+    func picture<V: View>(_ name: String, _ size: NSSize, dark: Bool, _ view: V, frameless: Bool = false) {
+        let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -9000, y: -9000), size: size), styleMask: frameless ? [.borderless] : [.titled, .fullSizeContentView], backing: .buffered, defer: false)
         w.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height).background(dark ? Color(white: 0.15) : Color(white: 0.96)))
         w.contentView = host
@@ -134,6 +134,74 @@ import SwiftUI
         pill.fit(topRight: NSPoint(x: 5, y: 5)); print("kept on screen:", NSScreen.main!.visibleFrame.contains(pill.frame))
         pill.orderOut(nil)
     }
+    // The README's pictures: real features, no errors, all dark and the same size as the panel.
+    picture("readme-chat", p, dark: true, PanelView(model: model { m in
+        m.add(.user, "What's on my calendar tomorrow?")
+        m.add(.activity, "Checking Calendar")
+        m.add(.assistant, "Tomorrow you have the design review at 10:00 and lunch with Priya at 13:00.")
+        m.add(.user, "Remind me to send her the slides at 5 pm")
+        m.add(.activity, "Adding the reminder “Send Priya the slides”")
+        m.add(.assistant, "\n"); m.add(.assistant, "Done. I'll remind you tomorrow at 17:00.")
+    }))
+    // A banner for the top of the README, the same size as GitHub's social preview.
+    let chatModel = model { m in
+        m.add(.user, "What's on my calendar tomorrow?")
+        m.add(.activity, "Checking Calendar")
+        m.add(.assistant, "Tomorrow you have the design review at 10:00 and lunch with Priya at 13:00.")
+        m.add(.user, "Remind me to send her the slides at 5 pm")
+        m.add(.activity, "Adding the reminder “Send Priya the slides”")
+        m.add(.assistant, "\n"); m.add(.assistant, "Done. I'll remind you tomorrow at 17:00.")
+    }
+    let banner = ZStack {
+        LinearGradient(colors: [Color(red: 0.05, green: 0.09, blue: 0.11), Color(red: 0.03, green: 0.20, blue: 0.21)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        Circle().fill(Theme.accent.opacity(0.16)).frame(width: 460).blur(radius: 110).offset(x: 300, y: 0)
+        HStack(alignment: .center, spacing: 56) {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 14) {
+                    Drop(color: Color(red: 0.36, green: 0.80, blue: 0.76), moving: false).frame(width: 46, height: 46)
+                    Text("FluidAct").font(.system(size: 50, weight: .bold))
+                }
+                Text("The open-source alternative to\nOpenAI Skydive for macOS").font(.system(size: 27, weight: .semibold)).foregroundStyle(.white.opacity(0.92))
+                Text("Say “Hey” and a name you choose. It uses your apps, Calendar and Notes, runs terminal commands and hands coding to Claude Code or Codex.")
+                    .font(.system(size: 17)).foregroundStyle(.white.opacity(0.65)).fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    ForEach(["ChatGPT", "Claude", "Claude Code", "Apache 2.0"], id: \.self) { t in
+                        Text(t).font(.system(size: 13, weight: .medium)).padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(.white.opacity(0.08), in: Capsule()).overlay(Capsule().strokeBorder(.white.opacity(0.15)))
+                    }
+                }.padding(.top, 6)
+            }
+            .frame(width: 500, alignment: .leading)
+            ZStack(alignment: .bottomLeading) {
+                PanelView(model: chatModel).frame(width: 400, height: 520)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.12)))
+                    .shadow(color: .black.opacity(0.5), radius: 30, y: 14)
+                PillView(model: model { $0.waiting = false; $0.listening = true; $0.meter.show(0.5); $0.meter.show(1) })
+                    .shadow(color: .black.opacity(0.5), radius: 12, y: 6)
+                    .offset(x: -96, y: -150)
+            }
+        }
+        .foregroundStyle(.white)
+    }
+    picture("readme-banner", NSSize(width: 1280, height: 640), dark: true, banner, frameless: true)
+    func row(_ caption: String, _ edit: @escaping (Model) -> Void) -> some View {
+        HStack {
+            Text(caption).font(.callout).foregroundStyle(.secondary)
+            Spacer()
+            PillView(model: model(edit))
+        }
+    }
+    picture("readme-pills", p, dark: true, VStack(alignment: .leading, spacing: 22) {
+        Text("Minimized").font(.title2.weight(.semibold))
+        Text("A small pill shows what it is doing. Click it to open the panel.").font(.callout).foregroundStyle(.secondary).padding(.bottom, 8)
+        row("Waiting") { _ in }
+        row("Listening") { $0.waiting = false; $0.listening = true; $0.meter.show(0.5); $0.meter.show(1) }
+        row("Working") { $0.waiting = false; $0.busy = true }
+        row("Replying") { $0.note = "Lunch with Priya is at 13:00 tomorrow." }
+        row("Paused") { $0.waiting = false; $0.wakePause = .away }
+        Spacer()
+    }.padding(28))
     picture("pills", NSSize(width: 420, height: 400), dark: true, VStack(alignment: .trailing, spacing: 14) {
         PillView(model: model())
         PillView(model: model { $0.waiting = false; $0.wakeOn = false })

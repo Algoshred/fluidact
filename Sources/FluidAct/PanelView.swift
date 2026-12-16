@@ -138,8 +138,8 @@ struct PanelView: View {
     }
 
     private static let ideas = [
-        ("macwindow", "What's on my screen?"), ("plus.forwardslash.minus", "Open Calculator and work out 18% of 2,450"),
-        ("note.text", "Start a new note called Ideas"), ("chevron.left.forwardslash.chevron.right", "Which projects did I change today?"),
+        ("calendar", "What's on my calendar tomorrow?"), ("checklist", "Remind me to call the bank at 5 pm"),
+        ("plus.forwardslash.minus", "Open Calculator and work out 18% of 2,450"), ("chevron.left.forwardslash.chevron.right", "Which projects did I change today?"),
     ]
 
     private var welcome: some View {
@@ -293,6 +293,9 @@ private struct StepsView: View {
         for (start, symbol) in [("$ ", "terminal"), ("Reading", "macwindow"), ("Taking", "camera"), ("Opening http", "globe"), ("Opening", "arrow.up.forward.app"),
                                 ("Clicking", "cursorarrow"), ("Typing", "keyboard"), ("Pressing", "keyboard"), ("Doing", "list.bullet"), ("Scroll", "arrow.up.arrow.down"),
                                 ("Wait", "clock"), ("Starting coding", "hammer"), ("Coding", "hammer"), ("Stop", "stop.circle"), ("Would do", "eye"),
+                                ("Checking Calendar", "calendar"), ("Checking Reminders", "checklist"), ("Adding the reminder", "checklist"),
+                                ("Adding the note", "note.text"), ("Adding", "calendar.badge.plus"), ("Looking up", "person.crop.circle"),
+                                ("Searching Notes", "note.text"), ("Choosing", "filemenu.and.selection"), ("Settings changed", "gearshape"),
                                 ("Approved", "checkmark.circle"), ("Declined", "xmark.circle"), ("Not approved", "xmark.circle")] where t.hasPrefix(start) { return symbol }
         return "info.circle"
     }
