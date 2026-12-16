@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://algoshred.github.io/fluidact/sitemap.xml
+Sitemap: https://burdenoff.github.io/fluidAct/sitemap.xml

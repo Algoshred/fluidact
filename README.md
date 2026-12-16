@@ -5,7 +5,7 @@
 <p align="center"><b>An open-source alternative to OpenAI Skydive for macOS.</b><br>A voice assistant that uses your apps, runs terminal commands and hands coding work to Claude Code or Codex.<br>From the makers of <a href="https://fluidgrids.ai">FluidGrids</a>.</p>
 
 <p align="center">
-<a href="https://github.com/Algoshred/fluidact/actions/workflows/ci.yml"><img src="https://github.com/Algoshred/fluidact/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/BurdenOff/fluidAct/actions/workflows/ci.yml"><img src="https://github.com/BurdenOff/fluidAct/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 <img src="https://img.shields.io/badge/macOS-14%2B-black" alt="macOS 14 or later">
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache%202.0-blue" alt="Apache 2.0 licence"></a>
 </p>
@@ -48,7 +48,7 @@ There is no ready-made download yet, so you build FluidAct on your Mac. It takes
 If you use Claude Code, Codex or another coding agent, paste this into it:
 
 ```text
-Install FluidAct, a macOS voice assistant, from https://github.com/Algoshred/fluidact.
+Install FluidAct, a macOS voice assistant, from https://github.com/BurdenOff/fluidAct.
 
 1. Check that this Mac runs macOS 14 or later and that `swift --version` works.
    If Swift is missing, tell me to run `xcode-select --install` and stop.
@@ -65,8 +65,8 @@ Don't change any code, don't use sudo, and stop and tell me if a step fails.
 ### Or build it yourself
 
 ```sh
-git clone https://github.com/Algoshred/fluidact.git
-cd fluidact
+git clone https://github.com/BurdenOff/fluidAct.git
+cd fluidAct
 scripts/build.sh --install
 open /Applications/FluidAct.app
 ```
@@ -216,7 +216,7 @@ FluidAct sends no data to Algoshred. Your requests, and what it reads to carry t
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. Issues labelled [good first issue](https://github.com/Algoshred/fluidact/labels/good%20first%20issue) are a good place to start, and questions are welcome in [Discussions](https://github.com/Algoshred/fluidact/discussions). Changes are listed in [CHANGELOG.md](CHANGELOG.md). See [CONTRIBUTING.md](CONTRIBUTING.md), and please report security problems privately, as described in [SECURITY.md](SECURITY.md).
+Bug reports, ideas and pull requests are welcome. Issues labelled [good first issue](https://github.com/BurdenOff/fluidAct/labels/good%20first%20issue) are a good place to start, and questions are welcome in [Discussions](https://github.com/BurdenOff/fluidAct/discussions). Changes are listed in [CHANGELOG.md](CHANGELOG.md). See [CONTRIBUTING.md](CONTRIBUTING.md), and please report security problems privately, as described in [SECURITY.md](SECURITY.md).
 
 ## Licence
 
