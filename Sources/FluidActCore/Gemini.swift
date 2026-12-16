@@ -37,9 +37,9 @@ public struct Gemini: Wire {
         return found
     }
 
-    /// Chat models that can use tools: not image, speech, embedding or live-audio models.
+    /// Chat models that can use tools: not image, speech, transcription, embedding or live-audio models.
     static func usable(_ id: String) -> Bool {
-        id.hasPrefix("gemini-") && !["image", "tts", "audio", "live", "embedding", "robotics", "computer-use", "native"].contains(where: id.contains)
+        id.hasPrefix("gemini-") && !["image", "nano-banana", "tts", "audio", "transcribe", "live", "embedding", "robotics", "computer-use", "native"].contains(where: id.contains)
     }
 
     /// 3.8 for gemini-3.8-flash. Unknown forms sort last.

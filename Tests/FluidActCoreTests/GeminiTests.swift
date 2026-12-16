@@ -117,7 +117,8 @@ final class GeminiTests: XCTestCase {
 
     func testChoosingAModel() async throws {
         let ids = ["gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-3.1-flash-image",
-                   "gemini-3.8-live", "text-embedding-004", "gemini-embedding-001", "imagen-4"]
+                   "gemini-3.8-live", "text-embedding-004", "gemini-embedding-001", "imagen-4", "gemini-nano-banana-3", "gemini-3.5-transcribe",
+                   "gemini-transcribe-1", "gemini-3.8-flash-tts", "gemini-2.5-computer-use-preview-10-2025"]
         XCTAssertEqual(ids.filter(Gemini.usable), ["gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview"])
         func m(_ list: [String]) -> [Gemini.Model] { list.map { Gemini.Model(id: $0, name: $0) } }
         XCTAssertEqual(Gemini.best(m(["gemini-3.1-pro-preview", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"])), "gemini-3.8-flash")
