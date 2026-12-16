@@ -259,13 +259,15 @@ extension Policy {
             || ["cmd+v", "cmd+x"].contains(normal)
         let label = field.lowercased()
         // An “Email address” field is not an address bar.
-        if focusIsText, edits && Policy.words(field).contains(where: Policy.sensitiveFields.contains)
+        if focusIsText, (edits || isReturn) && Policy.words(field).contains(where: Policy.sensitiveFields.contains)
             || isReturn && label.contains("address") && !label.contains("search") {
             return base.question != nil ? base : .ask("Press \(combo) in “\(field.prefix(80))” in \(app)")
         }
         guard let question = base.question else { return base }
-        // Return can send a message or submit a form, so it stays out of the Everything level.
-        if trustsAll, !isReturn, case .ask = base { return .allowUnasked(question) }
+        // At the Everything level, Return asks only in a message box, where it sends. In a one-line field such as
+        // Finder's Go to Folder, or outside text, it opens or confirms. Password and account fields asked above.
+        let sends = isReturn && focusIsText && multiline && !isDocument(bundleID)
+        if trustsAll, !sends, case .ask = base { return .allowUnasked(question) }
         let routine = Policy.routineKeys.contains(normal) || focusIsText && Policy.routineTextKeys.contains(normal)
             || isReturn && multiline && isDocument(bundleID)
         return routine ? .allowUnasked(question) : base

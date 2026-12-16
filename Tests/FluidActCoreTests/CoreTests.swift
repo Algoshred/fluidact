@@ -472,7 +472,10 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(asks(p.url("https://example.com/setup.dmg").0))
         // Keys: any shortcut, but not Return, and not erasing outside a text field.
         XCTAssertTrue(unasked(p.key("cmd+shift+d", app: "A", bundleID: "x", focusIsSearch: false, focusIsText: true)))
-        XCTAssertTrue(asks(p.key("return", app: "A", bundleID: "x", focusIsSearch: false, focusIsText: true)))
+        XCTAssertTrue(unasked(p.key("return", app: "Finder", bundleID: "com.apple.finder", focusIsSearch: false, focusIsText: true)))
+        XCTAssertTrue(unasked(p.key("return", app: "Finder", bundleID: "com.apple.finder", focusIsSearch: false, focusIsText: false)))
+        XCTAssertTrue(asks(p.key("return", app: "Slack", bundleID: "com.tinyspeck.slackmacgap", focusIsSearch: false, focusIsText: true, multiline: true)))
+        XCTAssertTrue(asks(p.key("return", app: "A", bundleID: "x", focusIsSearch: false, focusIsText: true, field: "Password")))
         XCTAssertTrue(asks(p.key("cmd+delete", app: "A", bundleID: "x", focusIsSearch: false, focusIsText: false)))
         // The level is read from the settings.
         var c = config; c.yoloLevel = .everything
