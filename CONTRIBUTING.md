@@ -4,7 +4,7 @@ Thanks for helping. Bug reports, ideas and pull requests are all welcome.
 
 ## Building
 
-You need macOS 14 or later and Xcode 15 or later (or its command line tools).
+You need macOS 14 or later and Xcode 16 or later (or its command line tools).
 
     swift test               # run the tests
     scripts/build.sh         # build dist/FluidAct.app
