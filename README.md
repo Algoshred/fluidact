@@ -2,7 +2,7 @@
 
 <h1 align="center">FluidAct</h1>
 
-<p align="center">An open-source voice assistant for macOS that uses your apps, runs terminal commands and hands coding work to Claude Code or Codex.<br>From the makers of <a href="https://fluidgrids.ai">FluidGrids</a>.</p>
+<p align="center"><b>An open-source alternative to OpenAI Skydive for macOS.</b><br>A voice assistant that uses your apps, runs terminal commands and hands coding work to Claude Code or Codex.<br>From the makers of <a href="https://fluidgrids.ai">FluidGrids</a>.</p>
 
 <p align="center"><img src="docs/images/welcome-dark.png" width="340" alt="The FluidAct panel, ready for a request"> <img src="docs/images/approval.png" width="340" alt="FluidAct asking before running a command with full access"></p>
 
@@ -12,6 +12,16 @@ You give your assistant a name, then ask it to do things, by typing or by saying
 - "Find the email from Priya about the invoice and open the PDF"
 - "Which of my projects did I change today?"
 - "Fix the failing test in my website project"
+
+## An open-source alternative to OpenAI Skydive
+
+If you want an assistant that operates your Mac, like OpenAI's Skydive, but one you can read, change and run your own way, FluidAct is built for that:
+
+- **Open source** under Apache 2.0. Every safety rule is in the code, with tests.
+- **Your choice of AI:** your ChatGPT plan, your own Claude API key, or Claude Code on your Mac.
+- **Beyond the screen:** it runs commands in a sandbox, hands coding tasks to Claude Code or Codex, and works with Calendar, Reminders, Contacts and Notes directly.
+- **Your name for it:** call it whatever you like, and wake it with "Hey" and that name.
+- **Runs on your Mac,** with speech recognised on the device and nothing sent to us.
 
 It reads the screen through macOS Accessibility, clicks and types like you would, runs commands in a sandbox, and asks you before anything risky. Speech is recognised on your Mac.
 
@@ -181,4 +191,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Please report security problems privatel
 
 Copyright 2026 Algoshred Technologies Private Limited. Licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for included software.
 
-ChatGPT is a trademark of OpenAI. Claude and Claude Code are trademarks of Anthropic. FluidAct is not affiliated with or endorsed by either.
+OpenAI, ChatGPT, Codex and Skydive are trademarks of OpenAI. Claude and Claude Code are trademarks of Anthropic. FluidAct is not affiliated with or endorsed by either company.
