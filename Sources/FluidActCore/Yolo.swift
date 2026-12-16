@@ -208,7 +208,9 @@ extension Policy {
         if Policy.words(field).contains(where: Policy.sensitiveFields.contains) {
             return base.question != nil ? base : .ask("Type into “\(field.prefix(80))” in \(app)")
         }
-        if let question = base.question, !isEditor(bundleID), multiline, isDocument(bundleID) { return .allowUnasked(question) }
+        // Line breaks in a multi-line field: documents take Return as a new line, and everywhere else FluidAct types
+        // Shift-Return, which adds a line in chat apps and web editors instead of sending. Single-line fields still ask.
+        if let question = base.question, !isEditor(bundleID), multiline { return .allowUnasked(question) }
         return base
     }
 

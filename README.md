@@ -141,7 +141,7 @@ Off by default. It runs routine actions without asking, and still asks about sen
 
 | | With YOLO mode on |
 | --- | --- |
-| **No longer asks** | Ordinary `https` pages, including searches and pages kept after `?` or `#`, as in Gmail. Paste, cut, formatting and word deletion in text fields. Closing, quitting, switching and reopening tabs and apps. Return in a TextEdit, Notes, Pages or Word document. Adding events, reminders and notes. Clicking into text fields, buttons without a label, and buttons the AI marks as important whose label has no risky word. |
+| **No longer asks** | Ordinary `https` pages, including searches and pages kept after `?` or `#`, as in Gmail. Paste, cut, formatting and word deletion in text fields. Closing, quitting, switching and reopening tabs and apps. Return in a TextEdit, Notes, Pages or Word document. Typing several lines into a multi-line box, such as a post or an email draft; FluidAct types the line breaks as Shift-Return, which adds a line instead of sending. Adding events, reminders and notes. Clicking into text fields, buttons without a label, and buttons the AI marks as important whose label has no risky word. |
 | | Sandboxed commands it knows can't delete or overwrite, such as `grep`, `find`, `git diff` and `git commit -m`. Also common builds and tests such as `swift build` and `npm test`, whose code could change or delete project files. |
 | | Coding tasks in project folders. |
 | **Still asks** | Deleting, overwriting, sending, posting, sharing, buying, installing, `git push`, force options and history rewriting. |

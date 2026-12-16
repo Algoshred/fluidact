@@ -451,7 +451,9 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(p.typing("hi", app: "A", bundleID: "x"), .allow)
         XCTAssertTrue(unasked(p.typing("a\nb", app: "Notes", bundleID: notes, multiline: true)))
         XCTAssertTrue(asks(p.typing("a\nb", app: "Notes", bundleID: notes)))
-        XCTAssertTrue(asks(p.typing("a\nb", app: "Chat", bundleID: "x", multiline: true)))
+        XCTAssertTrue(unasked(p.typing("a\nb", app: "Chrome", bundleID: "com.google.chrome", multiline: true)))
+        XCTAssertTrue(asks(p.typing("a\nb", app: "Chrome", bundleID: "com.google.chrome")))
+        XCTAssertTrue(asks(p.typing("a\nb", app: "Chrome", bundleID: "com.google.chrome", multiline: true, field: "Password")))
         XCTAssertTrue(asks(p.typing("ls", app: "Code", bundleID: code, multiline: true)))
         XCTAssertTrue(asks(p.typing("hunter2", app: "A", bundleID: "x", field: "New password")))
         func key(_ k: String, _ id: String = "x", search: Bool = false, text: Bool = true, multiline: Bool = false, field: String = "") -> Verdict {
