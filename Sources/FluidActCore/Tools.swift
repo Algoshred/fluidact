@@ -464,8 +464,9 @@ public final class Tools {
                 }
                 try await gate(policy.menu(title, app: app.localizedName ?? "the app"), detail: path.joined(separator: " > "), e)
                 try await ready(e, expecting: app.processIdentifier)
-                try mac.press(item)
-                return try await settled(e, "Chose \(path.joined(separator: " > "))", delay: 400)
+                let confirmed = try mac.press(item)
+                let done = "Chose \(path.joined(separator: " > "))" + (confirmed ? "" : ". The app was busy and didn't confirm it, which usually means it is still doing it, such as opening a window. Check the window below before trying again.")
+                return try await settled(e, done, delay: confirmed ? 400 : 1500)
             }
 
         case "do_steps":

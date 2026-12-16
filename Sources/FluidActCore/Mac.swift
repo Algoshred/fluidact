@@ -334,8 +334,15 @@ public final class Mac {
         return (mods & 4 != 0 ? "⌃" : "") + (mods & 2 != 0 ? "⌥" : "") + (mods & 1 != 0 ? "⇧" : "") + (mods & 8 == 0 ? "⌘" : "") + char
     }
 
-    func press(_ e: AXUIElement) throws {
-        guard AXUIElementPerformAction(e, kAXPressAction as CFString) == .success else { throw FluidActError("The menu command didn't respond") }
+    /// Returns false when the app was too busy to confirm, which usually means it is still carrying the command out,
+    /// such as Chrome opening another profile's window.
+    @discardableResult
+    func press(_ e: AXUIElement) throws -> Bool {
+        switch AXUIElementPerformAction(e, kAXPressAction as CFString) {
+        case .success: return true
+        case .cannotComplete: return false
+        case let error: throw FluidActError("The app refused the menu command (accessibility error \(error.rawValue)). Call look, then try clicking it instead")
+        }
     }
 
     struct Focus { var isSearch = false, isText = false, isMultiline = false, label = "" }
