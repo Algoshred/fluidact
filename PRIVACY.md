@@ -14,6 +14,7 @@ To carry out a request, FluidAct sends the following to the AI service you picke
 | --- | --- | --- |
 | ChatGPT | OpenAI, under your ChatGPT account and plan. Requests are sent with storage turned off. | [OpenAI privacy policy](https://openai.com/policies/privacy-policy) |
 | Claude API key | Anthropic, under your API account | [Anthropic privacy policy](https://www.anthropic.com/legal/privacy) |
+| Gemini API key | Google, under your API key. On Google's free tier, Google may use what you send to improve its products. | [Gemini API terms](https://ai.google.dev/gemini-api/terms) |
 | Claude Code | Anthropic, through the Claude Code installed on your Mac and its sign-in | [Anthropic privacy policy](https://www.anthropic.com/legal/privacy) |
 
 When you ask about your calendar, reminders, contacts or notes, FluidAct reads them directly, with your permission, and what it finds goes to the AI in the same way. It reads only what the request needs: events in the asked-for dates, contacts matching a name, notes matching some words.
@@ -26,7 +27,7 @@ FluidAct never reads or sends anything from password managers, System Settings, 
 
 - **Your voice.** Speech is recognised on your Mac, by Apple's on-device recogniser or by Whisper. Audio is never sent anywhere or saved. Replies are read aloud by macOS voices.
 - **The wake phrase.** While "Hey …" is on, the microphone stays open and speech is recognised on your Mac. Nothing is sent or kept unless the phrase is heard.
-- **Keys and sign-ins.** Your Claude API key and ChatGPT sign-in are kept in your login keychain. They are never written to files or logs, and never passed to commands or coding agents.
+- **Keys and sign-ins.** Your Claude and Gemini API keys and ChatGPT sign-in are kept in your login keychain. They are never written to files or logs, and never passed to commands or coding agents.
 - **Settings** in `~/.fluidact/config.json`.
 - **A record of every action** in `~/.fluidact/audit.jsonl`: which tool ran, its details such as a command or web address, and whether you approved it. Text FluidAct typed is recorded only as a character count.
 - **Output of commands and coding tasks** in `~/.fluidact/logs`.
@@ -34,13 +35,14 @@ FluidAct never reads or sends anything from password managers, System Settings, 
 
 ## Other connections
 
+- `generativelanguage.googleapis.com`, to check a Gemini key and list the models it can use.
 - `auth.openai.com`, when you sign in to ChatGPT or it renews your sign-in.
 - `huggingface.co`, to download a Whisper model, only if you choose Whisper.
 - Web pages FluidAct opens for you, in your browser.
 
 ## Removing your data
 
-- In **Settings > AI**, choose **Sign out** for ChatGPT, which also tells OpenAI to end the sign-in, and **Remove saved key** for Claude.
+- In **Settings > AI**, choose **Sign out** for ChatGPT, which also tells OpenAI to end the sign-in, and **Remove saved key** for Claude or Gemini.
 - Quit FluidAct and delete the `~/.fluidact` folder.
 - What was sent to an AI service is governed by that service. See its privacy policy above.
 

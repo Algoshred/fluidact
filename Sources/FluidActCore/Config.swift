@@ -21,6 +21,8 @@ public struct Config: Codable {
     public var model: String = "opus"
     /// The model for ChatGPT plans; nil for the first one OpenAI lists for the account.
     public var chatgptModel: String?
+    /// The Gemini model; nil for the newest stable Flash model the key can use.
+    public var geminiModel: String?
     public var effort: String = "low"
     public var codingAgent: String = "claude"
     /// Extra bundle identifiers FluidAct must never read or control.
@@ -50,10 +52,11 @@ public struct Config: Codable {
         whisperModel = try c.decodeIfPresent(String.self, forKey: .whisperModel) ?? d.whisperModel
         projectRoots = try c.decodeIfPresent([String].self, forKey: .projectRoots) ?? d.projectRoots
         if let name = try c.decodeIfPresent(String.self, forKey: .provider) {
-            guard let known = Provider(rawValue: name) else { throw FluidActError("provider in config.json must be “chatgpt”, “anthropic” or “claude-code”, not “\(name)”") }
+            guard let known = Provider(rawValue: name) else { throw FluidActError("provider in config.json must be “chatgpt”, “anthropic”, “gemini” or “claude-code”, not “\(name)”") }
             provider = known
         }
         chatgptModel = try c.decodeIfPresent(String.self, forKey: .chatgptModel)
+        geminiModel = try c.decodeIfPresent(String.self, forKey: .geminiModel)
         model = try c.decodeIfPresent(String.self, forKey: .model) ?? d.model
         effort = try c.decodeIfPresent(String.self, forKey: .effort) ?? d.effort
         codingAgent = try c.decodeIfPresent(String.self, forKey: .codingAgent) ?? d.codingAgent

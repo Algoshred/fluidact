@@ -36,7 +36,12 @@ struct ProviderChooser: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             row(.chatgpt, "ChatGPT", "Uses your Plus or Pro plan") { chatGPT }
-            row(.anthropic, "Claude API key", model.hasKey ? "Key saved. Anthropic bills you for what you use" : "Add your own key. Anthropic bills you for what you use") { claudeKey }
+            row(.anthropic, "Claude API key", model.hasKey ? "Key saved. Anthropic bills you for what you use" : "Add your own key. Anthropic bills you for what you use") {
+                keyEntry(.anthropic, saved: model.hasKey, link: "https://platform.claude.com/settings/keys")
+            }
+            row(.gemini, "Google Gemini API key", model.hasGeminiKey ? "Key saved. Google bills you for what you use" : "Add your own key from Google AI Studio") {
+                keyEntry(.gemini, saved: model.hasGeminiKey, link: "https://aistudio.google.com/apikey")
+            }
             row(.claudeCode, "Claude Code", "Uses the copy installed on this Mac") {
                 Button("Use Claude Code") { model.useClaudeCode() }.buttonStyle(FilledButton()).disabled(model.signingIn || model.settings.provider == .claudeCode)
             }
@@ -68,25 +73,26 @@ struct ProviderChooser: View {
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(current ? Theme.accent.opacity(0.6) : Color.primary.opacity(0.06)))
     }
 
-    private var claudeKey: some View {
+    /// Entry for a provider that uses the user's own API key.
+    private func keyEntry(_ p: Provider, saved: Bool, link: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if model.hasKey, model.settings.provider != .anthropic {
-                Button(model.checkingKey ? "Checking…" : "Use saved key") { model.useKey("") }.buttonStyle(FilledButton()).disabled(model.checkingKey || model.signingIn)
+            if saved, model.settings.provider != p {
+                Button(model.checkingKey ? "Checking…" : "Use saved key") { model.useKey(p, "") }.buttonStyle(FilledButton()).disabled(model.checkingKey || model.signingIn)
             }
             HStack {
-                SecureField(model.hasKey ? "Saved. Paste a new key to replace it" : "Paste your API key", text: $key).textFieldStyle(.roundedBorder).onSubmit(connect)
-                Button(model.hasKey ? "Replace" : model.checkingKey ? "Checking…" : "Connect", action: connect).buttonStyle(QuietButton()).disabled(model.checkingKey || model.signingIn)
+                SecureField(saved ? "Saved. Paste a new key to replace it" : "Paste your API key", text: $key).textFieldStyle(.roundedBorder).onSubmit { connect(p, saved) }
+                Button(saved ? "Replace" : model.checkingKey ? "Checking…" : "Connect") { connect(p, saved) }.buttonStyle(QuietButton()).disabled(model.checkingKey || model.signingIn)
             }
             HStack {
-                Link("Get a key", destination: URL(string: "https://platform.claude.com/settings/keys")!)
+                Link("Get a key", destination: URL(string: link)!)
                 Spacer()
-                if model.hasKey { Button("Remove saved key") { key = ""; model.removeKey() }.buttonStyle(.link) }
+                if saved { Button("Remove saved key") { key = ""; model.removeKey(p) }.buttonStyle(.link) }
             }.font(.caption)
         }
     }
-    private func connect() {
-        guard model.hasKey ? !key.isEmpty : true else { return }
-        model.useKey(key); key = ""
+    private func connect(_ p: Provider, _ saved: Bool) {
+        guard saved ? !key.isEmpty : true else { return }
+        model.useKey(p, key); key = ""
     }
 
     @ViewBuilder private var chatGPT: some View {
