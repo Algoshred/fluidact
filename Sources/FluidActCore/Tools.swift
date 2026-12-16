@@ -320,16 +320,17 @@ public final class Tools {
             let text = try string("text")
             try mac.requireControl()
             let app = try usableFrontApp()
-            // With an element, clickTarget checks the field's label instead.
-            let focus = policy.yolo && a["element"] == nil ? mac.focus(app) : Mac.Focus()
-            try await gate(policy.typing(text, app: app.localizedName ?? "the app", bundleID: app.bundleIdentifier,
-                                         multiline: focus.isMultiline, field: focus.label), detail: text, e)
+            // Click the field first, so the check below sees the field the text goes into. The click is checked on its own.
             if a["element"] != nil {
                 try await clickTarget(a, e)
                 try await Task.sleep(nanoseconds: 120_000_000)
             }
+            let focus = policy.yolo ? mac.focus(app) : Mac.Focus()
+            try await gate(policy.typing(text, app: app.localizedName ?? "the app", bundleID: app.bundleIdentifier,
+                                         multiline: focus.isMultiline, field: focus.label), detail: text, e)
             try await ready(e, expecting: app.processIdentifier)
-            try mac.type(text) { [self] in
+            let softBreaks = !Policy.documentApps.contains((app.bundleIdentifier ?? "").lowercased())
+            try mac.type(text, softBreaks: softBreaks) { [self] in
                 currentEpoch == e && NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
             }
             return ("Typed \(text.count) characters", 300)

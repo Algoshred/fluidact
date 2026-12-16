@@ -386,7 +386,8 @@ public final class Mac {
         }
     }
 
-    func type(_ text: String, while ok: () -> Bool) throws {
+    /// With `softBreaks`, line breaks are typed as Shift-Return, which adds a line instead of sending in chat apps and web forms.
+    func type(_ text: String, softBreaks: Bool = false, while ok: () -> Bool) throws {
         var chunk: [UniChar] = []
         func flush() {
             guard !chunk.isEmpty else { return }
@@ -401,7 +402,7 @@ public final class Mac {
         }
         for ch in text {
             guard ok() else { throw FluidActError("Stopped while typing") }
-            if ch.isNewline { flush(); try press("return"); continue }
+            if ch.isNewline { flush(); try press(softBreaks ? "shift+return" : "return"); continue }
             let u = Array(String(ch).utf16)
             if chunk.count + u.count > 16 { flush() }
             chunk += u
