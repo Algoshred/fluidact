@@ -79,7 +79,7 @@ If you have an Apple Development certificate, builds are signed with it and macO
 
 <p align="center"><img src="docs/images/welcome-dark.png" width="340" alt="The FluidAct panel, ready for a request, with example requests"></p>
 
-1. **Name it.** FluidAct asks what to call your assistant. The default is Barnaby.
+1. **Name it.** FluidAct asks what to call your assistant. The default is Fia.
 2. **Allow access.** Click **Allow** in the panel and turn on FluidAct under **Accessibility** and **Screen Recording** in System Settings. Reopen FluidAct after allowing Screen Recording.
 3. **Choose the AI** behind it: ChatGPT, a Claude or Gemini API key, or Claude Code.
 4. **Teach it your voice**, if you want to wake it by name. Say "Hey" and its name three times.
@@ -166,7 +166,7 @@ Button checks rely on labels, so a misleading label can get past them. Sandboxed
 
 Speech is recognised on this Mac; audio is not sent anywhere, but the recognised text goes to the planner like typed text. Spoken requests get spoken replies. After each spoken reply FluidAct listens again, until you say "stop listening", stay quiet for 8 seconds or press Esc twice. It plays a sound and shows a microphone in the menu bar while listening.
 
-**Wake phrase.** The app offers this after you choose a name, or turn on **Listen for "Hey …"** in Settings > Voice. Say the phrase three times, so the app learns how it hears you. After that, "Hey Barnaby, open my notes" works in one breath, or say "Hey Barnaby" and wait for the sound. It is off by default. While it is on, the microphone stays open: only speech is recognised, on this Mac, and nothing is sent or kept unless the phrase is heard. It turns off while the screen is locked, and, as set in **Settings > Voice**, while you're away from the Mac (5 minutes by default), while another app such as a call uses the microphone, and on battery if you choose. It turns back on when you return, the call ends or the Mac is plugged in. Anyone nearby can say the phrase, and some Bluetooth headphones play lower-quality sound while their microphone is in use.
+**Wake phrase.** The app offers this after you choose a name, or turn on **Listen for "Hey …"** in Settings > Voice. Say the phrase three times, so the app learns how it hears you. After that, "Hey Fia, open my notes" works in one breath, or say "Hey Fia" and wait for the sound. It is off by default. While it is on, the microphone stays open: only speech is recognised, on this Mac, and nothing is sent or kept unless the phrase is heard. It turns off while the screen is locked, and, as set in **Settings > Voice**, while you're away from the Mac (5 minutes by default), while another app such as a call uses the microphone, and on battery if you choose. It turns back on when you return, the call ends or the Mac is plugged in. Anyone nearby can say the phrase, and some Bluetooth headphones play lower-quality sound while their microphone is in use.
 
 **Whisper.** Apple's recogniser is the default. If it struggles with your accent, choose **Whisper** in Settings > Voice. FluidAct then downloads a Whisper model from huggingface.co (roughly 500 MB for the default, `small`) and shows its progress in the panel. Apple's recogniser is used until the model is ready. After that Whisper works offline, and your recordings stay in memory on this Mac. A few things differ:
 

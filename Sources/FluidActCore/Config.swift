@@ -110,7 +110,7 @@ public struct Config: Codable {
         return nil
     }
 
-    public static let defaultName = "Barnaby"
+    public static let defaultName = "Fia"
     public var name: String { assistantName ?? Config.defaultName }
 
     /// Keeps letters, digits, spaces, hyphens and apostrophes. The name goes into the planner's instructions,

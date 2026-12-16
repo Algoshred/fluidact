@@ -847,7 +847,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if wakeOn { model.add(.activity, "Ready. Say “Hey \(model.name)” any time. You can turn this off in Settings.") }
         } else {
             let list = heard.map { $0.first.map { "“\($0)”" } ?? "nothing" }.joined(separator: ", ")
-            model.wakeProblem = "That wasn't clear enough. I heard \(list). Try again, or pick a longer name such as \(Config.defaultName)."
+            model.wakeProblem = "That wasn't clear enough. I heard \(list). Try again, or pick a longer name, such as Barnaby."
         }
     }
 
