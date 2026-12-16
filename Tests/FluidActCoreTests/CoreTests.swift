@@ -119,7 +119,7 @@ final class CoreTests: XCTestCase {
     }
 
     func testSpokenApprovalNeedsAClearPhrase() {
-        for t in ["Approved.", "I confirm", "Yes, approved", "Okay Barnaby, approve it please"] { XCTAssertEqual(approvalAnswer(t), true, t) }
+        for t in ["Approved.", "I confirm", "Yes, approved", "Okay Fia, approve it please"] { XCTAssertEqual(approvalAnswer(t), true, t) }
         for t in ["No", "Don't approve", "Don’t approve it", "Not approved", "Cancel", "Approved, no wait"] { XCTAssertEqual(approvalAnswer(t), false, t) }
         for t in ["", "Yes", "Okay", "Sure", "The budget was approved yesterday", "Approved by whom", "Can you confirm"] { XCTAssertNil(approvalAnswer(t), t) }
     }
@@ -191,7 +191,7 @@ final class CoreTests: XCTestCase {
     }
 
     func testEndingAConversation() {
-        for t in ["Stop listening.", "Okay Barnaby, stop listening please", "That's all, thanks", "Goodbye"] { XCTAssertTrue(endsConversation(t), t) }
+        for t in ["Stop listening.", "Okay Fia, stop listening please", "That's all, thanks", "Goodbye"] { XCTAssertTrue(endsConversation(t), t) }
         for t in ["Stop the music", "Stop listening to that podcast", "Open Notes", ""] { XCTAssertFalse(endsConversation(t), t) }
     }
 
