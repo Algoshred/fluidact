@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FluidAct: open-source alternative to OpenAI Skydive for macOS</title>
+<meta name="description" content="FluidAct is a free, open-source voice assistant for macOS that uses your apps, runs terminal commands in a sandbox and hands coding work to Claude Code or Codex. Works with ChatGPT, Claude or Gemini.">
+<link rel="canonical" href="https://algoshred.github.io/fluidact/">
+<link rel="icon" type="image/png" href="images/icon.png">
+<link rel="apple-touch-icon" href="images/icon.png">
+<meta name="theme-color" content="#0a7573">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="FluidAct">
+<meta property="og:title" content="FluidAct: open-source alternative to OpenAI Skydive for macOS">
+<meta property="og:description" content="A voice assistant that uses your Mac's apps, runs commands in a sandbox and hands coding to Claude Code or Codex. Apache 2.0.">
+<meta property="og:url" content="https://algoshred.github.io/fluidact/">
+<meta property="og:image" content="https://algoshred.github.io/fluidact/images/banner.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="FluidAct's panel answering a calendar question and adding a reminder">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="FluidAct: open-source alternative to OpenAI Skydive for macOS">
+<meta name="twitter:description" content="A voice assistant that uses your Mac's apps, runs commands in a sandbox and hands coding to Claude Code or Codex.">
+<meta name="twitter:image" content="https://algoshred.github.io/fluidact/images/banner.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "FluidAct",
+  "url": "https://algoshred.github.io/fluidact/",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "macOS 14 or later",
+  "description": "An open-source voice assistant for macOS that uses your apps, runs terminal commands in a sandbox and hands coding work to Claude Code or Codex.",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "codeRepository": "https://github.com/Algoshred/fluidact",
+  "image": "https://algoshred.github.io/fluidact/images/banner.png",
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+  "author": {"@type": "Organization", "name": "Algoshred", "url": "https://github.com/Algoshred"}
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {"@type": "Question", "name": "Is FluidAct an alternative to OpenAI Skydive?",
+     "acceptedAnswer": {"@type": "Answer", "text": "Yes. Like Skydive, FluidAct operates your Mac for you. It is open source under Apache 2.0, lets you choose ChatGPT, Claude, Gemini or Claude Code as the AI, runs commands in a sandbox and can hand coding tasks to Claude Code or Codex."}},
+    {"@type": "Question", "name": "Is FluidAct free?",
+     "acceptedAnswer": {"@type": "Answer", "text": "FluidAct is free and open source. The AI behind it uses your ChatGPT Plus or Pro plan, your own Claude or Gemini API key, or Claude Code on your Mac."}},
+    {"@type": "Question", "name": "Does FluidAct send my voice anywhere?",
+     "acceptedAnswer": {"@type": "Answer", "text": "No. Speech is recognised on your Mac. The recognised text, and what FluidAct reads from the screen, go to the AI provider you choose."}},
+    {"@type": "Question", "name": "Which Macs does FluidAct run on?",
+     "acceptedAnswer": {"@type": "Answer", "text": "Macs running macOS 14 Sonoma or later."}}
+  ]
+}
+</script>
+<style>
+:root {
+  --paper: #f2f5f5;
+  --ink: #102322;
+  --muted: #4b5f5e;
+  --teal: #0a7573;
+  --mist: #dce7e6;
+  --red: #e5484d;
+  --code: #e6eeed;
+  --measure: 38rem;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1.0625rem/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--teal); text-underline-offset: 0.18em; }
+a:focus-visible, button:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--teal); outline-offset: 3px; border-radius: 4px;
+}
+img { max-width: 100%; height: auto; display: block; }
+code, pre { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.9em; }
+.wrap { width: min(72rem, 100% - 3rem); margin-inline: auto; }
+
+/* Top bar */
+.top { display: flex; align-items: center; justify-content: space-between; padding-block: 1.25rem; }
+.brand { display: flex; align-items: center; gap: 0.6rem; font-weight: 650; font-size: 1.1rem; color: var(--ink); text-decoration: none; }
+.brand img { width: 30px; height: 30px; }
+.top nav { display: flex; gap: 1.5rem; font-size: 0.95rem; }
+.top nav a { color: var(--ink); text-decoration: none; }
+.top nav a:hover { color: var(--teal); }
+
+/* Hero: the spoken request is the page's one big gesture */
+.hero {
+  display: grid; grid-template-columns: 1.25fr 1fr; gap: 3rem; align-items: center;
+  padding-block: 3.5rem 4.5rem;
+}
+.said {
+  margin: 0 0 1.75rem;
+  font-size: clamp(2.4rem, 5.4vw, 4.4rem);
+  line-height: 1.04; letter-spacing: -0.035em; font-weight: 700;
+  min-height: 3.2em;
+}
+.said .wake { color: var(--teal); }
+.said .ask { display: inline; }
+.said .caret {
+  display: inline-block; width: 0.09em; height: 0.85em; margin-left: 0.06em;
+  background: var(--red); vertical-align: -0.06em; border-radius: 2px;
+  animation: blink 1.1s steps(1) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+.lede { font-size: 1.25rem; line-height: 1.5; color: var(--muted); max-width: var(--measure); margin: 0 0 2rem; }
+.title { font-size: 1.25rem; line-height: 1.4; font-weight: 600; margin: 0 0 0.4rem; max-width: var(--measure); }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.button {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  padding: 0.8rem 1.25rem; border-radius: 10px; font-weight: 600; text-decoration: none;
+  border: 1.5px solid var(--teal);
+}
+.button.primary { background: var(--teal); color: #fff; }
+.button.primary:hover { background: #075f5d; border-color: #075f5d; }
+.button.secondary { color: var(--teal); }
+.button.secondary:hover { background: var(--mist); }
+.button svg { width: 1.1em; height: 1.1em; }
+.note { font-size: 0.9rem; color: var(--muted); margin-top: 1rem; }
+.shot { justify-self: center; width: min(100%, 26rem); filter: drop-shadow(0 24px 40px rgba(16, 35, 34, 0.18)); }
+
+/* Sections */
+section { padding-block: 4rem; border-top: 1px solid var(--mist); }
+h2 { font-size: clamp(1.75rem, 3vw, 2.25rem); line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 1rem; }
+h3 { font-size: 1.15rem; margin: 0 0 0.35rem; }
+p { margin: 0 0 1rem; }
+.intro { max-width: var(--measure); color: var(--muted); font-size: 1.125rem; }
+
+/* What it does: requests on the left, what happens on the right */
+.requests { margin: 2.5rem 0 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+.requests dt, .requests dd { padding: 1.1rem 0; border-bottom: 1px solid var(--mist); margin: 0; }
+.requests dt { font-size: 1.2rem; font-weight: 600; padding-right: 2rem; }
+.requests dt::before { content: "\201C"; color: var(--teal); }
+.requests dt::after { content: "\201D"; color: var(--teal); }
+.requests dd { color: var(--muted); }
+
+/* Two columns with an image */
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 3.5rem; align-items: center; }
+.split .shot { width: min(100%, 22rem); }
+.points { list-style: none; padding: 0; margin: 1.5rem 0 0; }
+.points li { padding-left: 1.4rem; position: relative; margin-bottom: 0.85rem; max-width: var(--measure); }
+.points li::before { content: ""; position: absolute; left: 0; top: 0.6em; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--teal); }
+
+/* AI choices */
+.ais { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem; margin-top: 2.5rem; }
+.ais div { border-top: 3px solid var(--teal); padding-top: 1rem; }
+.ais p { color: var(--muted); font-size: 0.975rem; }
+
+/* Install: a real sequence, so it is numbered */
+.steps { counter-reset: step; list-style: none; padding: 0; margin: 2rem 0 0; max-width: 46rem; }
+.steps li { counter-increment: step; position: relative; padding-left: 2.75rem; margin-bottom: 1.25rem; }
+.steps li::before {
+  content: counter(step); position: absolute; left: 0; top: -0.05rem;
+  width: 1.85rem; height: 1.85rem; border-radius: 50%; background: var(--ink); color: var(--paper);
+  font-weight: 650; font-size: 0.95rem; display: grid; place-items: center;
+}
+.prompt { position: relative; margin-top: 2.5rem; max-width: 46rem; }
+.prompt pre {
+  margin: 0; padding: 1.25rem 1.25rem 1.25rem; background: var(--code); border-radius: 12px;
+  overflow-x: auto; white-space: pre-wrap; line-height: 1.5;
+}
+.prompt .copy {
+  position: absolute; top: 0.6rem; right: 0.6rem;
+  font: 600 0.85rem system-ui, sans-serif; padding: 0.4rem 0.75rem; border-radius: 8px;
+  border: 1px solid #b9cecc; background: var(--paper); color: var(--ink); cursor: pointer;
+}
+.prompt .copy:hover { border-color: var(--teal); }
+.prompt-label { font-weight: 600; margin-bottom: 0.6rem; }
+pre.plain { padding: 1.1rem 1.25rem; background: var(--code); border-radius: 12px; overflow-x: auto; max-width: 46rem; margin: 0.75rem 0 0; }
+
+/* FAQ */
+details { border-bottom: 1px solid var(--mist); max-width: 46rem; }
+summary { cursor: pointer; padding: 1.1rem 0; font-weight: 600; font-size: 1.1rem; list-style: none; display: flex; justify-content: space-between; gap: 1rem; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "+"; color: var(--teal); font-weight: 400; font-size: 1.4rem; line-height: 1; }
+details[open] summary::after { content: "\2212"; }
+details p { color: var(--muted); padding-bottom: 0.5rem; }
+
+footer { border-top: 1px solid var(--mist); padding-block: 2.5rem 3rem; color: var(--muted); font-size: 0.95rem; }
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; }
+footer a { color: var(--muted); }
+
+@media (max-width: 900px) {
+  .hero, .split { grid-template-columns: 1fr; }
+  .hero { padding-top: 1.5rem; }
+  .split .shot { order: 2; }
+  .ais { grid-template-columns: 1fr 1fr; }
+  .top nav a.optional { display: none; }
+}
+@media (max-width: 600px) {
+  .requests { grid-template-columns: 1fr; }
+  .requests dt { border-bottom: 0; padding-bottom: 0.2rem; }
+  .ais { grid-template-columns: 1fr; }
+  .said { min-height: 3.2em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .said .caret { animation: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="wrap top">
+  <a class="brand" href="./"><img src="images/icon.png" alt="" width="30" height="30">FluidAct</a>
+  <nav aria-label="Main">
+    <a class="optional" href="#what">What it does</a>
+    <a class="optional" href="#safety">Safety</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/Algoshred/fluidact">GitHub</a>
+  </nav>
+</header>
+
+<main>
+<div class="wrap hero">
+  <div>
+    <p class="said" aria-hidden="true"><span class="wake" id="wake">Hey Fia,</span> <span class="ask" id="ask">what's on my calendar tomorrow?</span><span class="caret"></span></p>
+    <h1 class="title">FluidAct is an open-source alternative to OpenAI Skydive for macOS.</h1>
+    <p class="lede">Give your assistant any name, then ask it to do things on your Mac by voice or by typing. It uses your apps, runs commands in a sandbox and hands coding work to Claude Code or Codex.</p>
+    <div class="actions">
+      <a class="button primary" href="https://github.com/Algoshred/fluidact">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        View on GitHub
+      </a>
+      <a class="button secondary" href="#install">Install on your Mac</a>
+    </div>
+    <p class="note">Free under Apache 2.0. macOS 14 or later.</p>
+  </div>
+  <img class="shot" src="images/chat.png" width="517" height="700" alt="FluidAct's panel: it checks the calendar for tomorrow and adds a reminder">
+</div>
+
+<section id="what">
+  <div class="wrap">
+    <h2>Ask it the way you'd ask a person</h2>
+    <p class="intro">FluidAct reads the screen through macOS Accessibility, clicks and types the way you would, and works with Calendar, Reminders, Contacts and Notes directly, so most requests take seconds.</p>
+    <dl class="requests">
+      <dt>Remind me to call the bank at 5 pm</dt>
+      <dd>Adds the reminder straight to Reminders, without opening the app.</dd>
+      <dt>Open Calculator and work out 18% of 2,450</dt>
+      <dd>Opens the app, presses the keys and reads you the answer.</dd>
+      <dt>Find the email from Priya about the invoice and open the PDF</dt>
+      <dd>Searches your mail in the browser or Mail, opens the message and the attachment.</dd>
+      <dt>Fix the failing test in my website project</dt>
+      <dd>Hands the job to Claude Code or Codex in that project folder and tells you when it's done.</dd>
+      <dt>What's on my calendar tomorrow?</dt>
+      <dd>Reads your events and answers out loud, if you asked out loud.</dd>
+    </dl>
+  </div>
+</section>
+
+<section>
+  <div class="wrap split">
+    <div>
+      <h2>Call it whatever you like</h2>
+      <p class="intro">Pick a name when you first open it. Say "Hey" and that name to start, or press ⌥⇧Space. Speech is recognised on your Mac, and your audio isn't sent anywhere.</p>
+      <ul class="points">
+        <li>Listening for its name pauses while you're away, while a call uses the microphone, and on battery if you choose.</li>
+        <li>Minimize it to a small pill that shows when it's listening, working or replying.</li>
+        <li>Approve an action by saying "approved", or click. Hard-to-undo actions always need a click.</li>
+      </ul>
+    </div>
+    <img class="shot" src="images/pill.png" width="517" height="700" alt="The minimized pill while waiting, listening, working, replying and paused">
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Your choice of AI</h2>
+    <p class="intro">Switch between them in Settings with one click. Keys and sign-ins stay in your Mac's keychain.</p>
+    <div class="ais">
+      <div><h3>ChatGPT</h3><p>Sign in with your Plus or Pro plan. Requests use your plan.</p></div>
+      <div><h3>Claude API</h3><p>Use your own Anthropic API key, billed for what you use.</p></div>
+      <div><h3>Google Gemini</h3><p>Use a key from Google AI Studio, on its free tier or billed.</p></div>
+      <div><h3>Claude Code</h3><p>Use Claude Code already installed and signed in on your Mac.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="safety">
+  <div class="wrap split">
+    <img class="shot" src="images/approval.png" width="517" height="700" alt="FluidAct asking before it runs a command with full access">
+    <div>
+      <h2>It asks before anything risky</h2>
+      <p class="intro">Every safety rule is fixed code with tests, not a model's judgement. You can read all of it.</p>
+      <ul class="points">
+        <li>Commands run in a sandbox: they can write only to your project folders and can't use the internet or read keys and passwords.</li>
+        <li>Deleting, sending, paying and <code>git push</code> need your click.</li>
+        <li>Press Esc twice to stop everything, including coding tasks.</li>
+        <li>Password managers and System Settings are off limits, and every action is written to a log on your Mac.</li>
+        <li>YOLO mode, off by default, skips questions for routine actions when you trust it with them.</li>
+      </ul>
+      <p><a href="https://github.com/Algoshred/fluidact#safety">Read the full safety rules</a></p>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2>Install it</h2>
+    <p class="intro">There's no ready-made download yet, so you build FluidAct on your Mac. It takes a few minutes and needs macOS 14 or later and Xcode 16 or its command line tools.</p>
+
+    <div class="prompt">
+      <p class="prompt-label">If you use Claude Code, Codex or another coding agent, paste this into it:</p>
+      <button class="copy" type="button" data-copy="agent-prompt">Copy</button>
+      <pre id="agent-prompt">Install FluidAct, a macOS voice assistant, from https://github.com/Algoshred/fluidact.
+
+1. Check that this Mac runs macOS 14 or later and that `swift --version` works.
+   If Swift is missing, tell me to run `xcode-select --install` and stop.
+2. Clone the repository into ~/Developer/fluidact, unless I name another folder.
+3. Run `swift test` in it, then `scripts/build.sh --install`.
+4. Open /Applications/FluidAct.app.
+5. Tell me what to do next: allow Accessibility and Screen Recording when asked,
+   allow the microphone and speech recognition when I first talk to it,
+   and choose an AI in Settings > AI.
+
+Don't change any code, don't use sudo, and stop and tell me if a step fails.</pre>
+    </div>
+
+    <ol class="steps">
+      <li>Or build it yourself in Terminal:
+        <pre class="plain"><code>git clone https://github.com/Algoshred/fluidact.git
+cd fluidact
+scripts/build.sh --install
+open /Applications/FluidAct.app</code></pre></li>
+      <li>Name your assistant, then allow Accessibility and Screen Recording when it asks.</li>
+      <li>Choose the AI in Settings &gt; AI.</li>
+      <li>Press ⌥Space and ask for something.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <h2>Questions</h2>
+    <details>
+      <summary>Is FluidAct an alternative to OpenAI Skydive?</summary>
+      <p>Yes. Like Skydive, it operates your Mac for you. FluidAct is open source under Apache 2.0, lets you choose ChatGPT, Claude, Gemini or Claude Code as the AI, runs commands in a sandbox and can hand coding tasks to Claude Code or Codex. It isn't made by or connected with OpenAI.</p>
+    </details>
+    <details>
+      <summary>Is it free?</summary>
+      <p>FluidAct is free. The AI behind it uses your ChatGPT Plus or Pro plan, your own Claude or Gemini API key, or Claude Code on your Mac.</p>
+    </details>
+    <details>
+      <summary>What does it send, and to whom?</summary>
+      <p>Your voice is recognised on your Mac and isn't sent anywhere. The recognised text, and what FluidAct reads from the screen, go to the AI you choose. Nothing is sent to us. See the <a href="https://github.com/Algoshred/fluidact/blob/main/PRIVACY.md">privacy notice</a>.</p>
+    </details>
+    <details>
+      <summary>Is it safe to let it control my Mac?</summary>
+      <p>It's early software. Its rules catch a lot, but not everything, and a misleading button label or an instruction hidden in a web page can still get past them. Leave YOLO mode off when you work with content you don't trust, and read the <a href="https://github.com/Algoshred/fluidact#safety">safety rules</a> before using it with anything important.</p>
+    </details>
+    <details>
+      <summary>How can I help?</summary>
+      <p>Report bugs and ideas in <a href="https://github.com/Algoshred/fluidact/issues">GitHub issues</a>, or pick up one marked "good first issue". The <a href="https://github.com/Algoshred/fluidact/blob/main/CONTRIBUTING.md">contributing guide</a> explains how to build and test it.</p>
+    </details>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>FluidAct is made by <a href="https://github.com/Algoshred">Algoshred</a>, the makers of <a href="https://fluidgrids.ai">FluidGrids</a>. Apache 2.0.</span>
+    <span>OpenAI and Skydive are trademarks of their owners.</span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  document.querySelectorAll("[data-copy]").forEach(button => {
+    button.addEventListener("click", async () => {
+      const text = document.getElementById(button.dataset.copy).textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        button.textContent = "Copied";
+      } catch {
+        button.textContent = "Select and copy";
+      }
+      setTimeout(() => { button.textContent = "Copy"; }, 2000);
+    });
+  });
+
+  // The headline cycles through names and requests, as if spoken. Static when motion is reduced.
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const lines = [
+    ["Fia", "what's on my calendar tomorrow?"],
+    ["Juno", "remind me to call the bank at 5 pm."],
+    ["Barnaby", "fix the failing test in my website project."],
+    ["Max", "open my notes from Monday's meeting."],
+  ];
+  const wake = document.getElementById("wake");
+  const ask = document.getElementById("ask");
+  let index = 0;
+  const pause = ms => new Promise(done => setTimeout(done, ms));
+  async function speak() {
+    await pause(3200);
+    while (true) {
+      for (let n = ask.textContent.length; n >= 0; n--) { ask.textContent = ask.textContent.slice(0, n); await pause(14); }
+      index = (index + 1) % lines.length;
+      const [name, request] = lines[index];
+      wake.textContent = "Hey " + name + ",";
+      for (let n = 1; n <= request.length; n++) { ask.textContent = request.slice(0, n); await pause(38); }
+      await pause(3400);
+    }
+  }
+  speak();
+})();
+</script>
+</body>
+</html>
