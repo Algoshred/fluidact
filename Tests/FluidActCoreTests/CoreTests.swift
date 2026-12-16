@@ -446,13 +446,51 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(asks(normal.click(label: "", app: "A")))
     }
 
+    func testYoloEverythingLevel() {
+        var p = yolo(); p.yoloFull = true
+        var routine = yolo(); routine.yoloFull = false
+        var normal = Policy(config: config); normal.yoloFull = true   // the level means nothing while YOLO mode is off
+        // Clicks: anything but deleting, sending, posting, paying and accounts.
+        for l in ["Start a post", "Next", "Continue", "", "Update", "下一步", "Confirm"] {
+            XCTAssertFalse(asks(p.click(label: l, consequential: true, app: "A")), l)
+        }
+        for l in ["Post", "Send", "Delete", "Publish", "Reply", "Pay now", "Buy", "Password", "Sign in to account", "Upload", "Send message", "Move to Trash"] {
+            XCTAssertTrue(asks(p.click(label: l, app: "A")), l)
+        }
+        XCTAssertTrue(asks(routine.click(label: "", consequential: true, app: "A")))
+        XCTAssertTrue(asks(normal.click(label: "Next", consequential: true, app: "A")))
+        // Commands: any sandboxed command; deleting, overwriting and full access still need a click.
+        let root = config.projectRoots[0]
+        XCTAssertTrue(unasked(p.command("python3 script.py > out.txt", cwd: root)))
+        XCTAssertTrue(asks(routine.command("python3 script.py", cwd: root)))
+        XCTAssertTrue(needsClick(p.command("rm -r build", cwd: root)))
+        XCTAssertTrue(needsClick(p.command("git push", cwd: root)))
+        XCTAssertTrue(needsClick(p.command("ls", cwd: root, fullAccess: true)))
+        if case .deny = p.command("sudo ls", cwd: root) {} else { XCTFail("sudo must stay refused") }
+        // Links: any page, but not downloads.
+        XCTAssertTrue(unasked(p.url("https://example.com/r?u=https://other.example/x").0))
+        XCTAssertTrue(asks(p.url("https://example.com/setup.dmg").0))
+        // Keys: any shortcut, but not Return, and not erasing outside a text field.
+        XCTAssertTrue(unasked(p.key("cmd+shift+d", app: "A", bundleID: "x", focusIsSearch: false, focusIsText: true)))
+        XCTAssertTrue(unasked(p.key("return", app: "Finder", bundleID: "com.apple.finder", focusIsSearch: false, focusIsText: true)))
+        XCTAssertTrue(unasked(p.key("return", app: "Finder", bundleID: "com.apple.finder", focusIsSearch: false, focusIsText: false)))
+        XCTAssertTrue(asks(p.key("return", app: "Slack", bundleID: "com.tinyspeck.slackmacgap", focusIsSearch: false, focusIsText: true, multiline: true)))
+        XCTAssertTrue(asks(p.key("return", app: "A", bundleID: "x", focusIsSearch: false, focusIsText: true, field: "Password")))
+        XCTAssertTrue(asks(p.key("cmd+delete", app: "A", bundleID: "x", focusIsSearch: false, focusIsText: false)))
+        // The level is read from the settings.
+        var c = config; c.yoloLevel = .everything
+        XCTAssertTrue(Policy(config: c).yoloFull)
+        XCTAssertFalse(Policy(config: config).yoloFull)
+    }
+
     func testYoloTypingAndKeys() {
         let p = yolo(), notes = "com.apple.Notes", code = "com.microsoft.VSCode"
         XCTAssertEqual(p.typing("hi", app: "A", bundleID: "x"), .allow)
         XCTAssertTrue(unasked(p.typing("a\nb", app: "Notes", bundleID: notes, multiline: true)))
-        XCTAssertTrue(asks(p.typing("a\nb", app: "Notes", bundleID: notes)))
+        XCTAssertTrue(unasked(p.typing("a\nb", app: "Notes", bundleID: notes)))
         XCTAssertTrue(unasked(p.typing("a\nb", app: "Chrome", bundleID: "com.google.chrome", multiline: true)))
-        XCTAssertTrue(asks(p.typing("a\nb", app: "Chrome", bundleID: "com.google.chrome")))
+        // Even when FluidAct can't tell what kind of field it is: line breaks are typed so they don't send.
+        XCTAssertTrue(unasked(p.typing("a\nb", app: "Chrome", bundleID: "com.google.chrome")))
         XCTAssertTrue(asks(p.typing("a\nb", app: "Chrome", bundleID: "com.google.chrome", multiline: true, field: "Password")))
         XCTAssertTrue(asks(p.typing("ls", app: "Code", bundleID: code, multiline: true)))
         XCTAssertTrue(asks(p.typing("hunter2", app: "A", bundleID: "x", field: "New password")))

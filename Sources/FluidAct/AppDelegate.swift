@@ -1,3 +1,4 @@
+import os
 import AppKit
 import Carbon.HIToolbox
 import Combine
@@ -196,6 +197,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var status: NSStatusItem!
     private var tools: Tools?
     private var brain: Planner?
+    /// The last request done without the model, for "again" and "more".
+    private var lastInstant: Instant? {
+        didSet { let context = (model.name, lastInstant); instantContext.withLock { $0 = context } }
+    }
+    /// The name and last instant command, for the listeners, which check what they hear off the main thread.
+    private nonisolated let instantContext = OSAllocatedUnfairLock<(String, Instant?)>(initialState: ("", nil))
+    /// What was done without the model since its last turn, so it knows on the next one.
+    private var doneInstantly: [String] = []
     private var signInTask: Task<Void, Never>?
     private var stopKey: StopKey?
     private var timer: Timer?
@@ -353,7 +362,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.model.add(.user, text)
                 self.model.busy = true; self.model.note = nil
                 self.panel.releaseKeys()
-                self.brain?.send(text)
+                if let tools = self.tools, let instant = Instant.parse(text, name: self.model.name,
+                        app: NSWorkspace.shared.frontmostApplication?.bundleIdentifier, last: self.lastInstant, isApp: Mac.hasApp(named:)) {
+                    self.lastInstant = instant
+                    self.runInstantly(instant, tools: tools)
+                    return
+                }
+                self.lastInstant = nil
+                let earlier = self.doneInstantly
+                self.doneInstantly = []
+                self.brain?.send(earlier.isEmpty ? text : "(Done earlier without you: \(earlier.joined(separator: "; ")).) \(text)")
             }
             model.stop = { [weak self] in self?.stopAll() }
             model.talk = { [weak self] in self?.talk() }
@@ -497,6 +515,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.draft = ""
         model.listening = true; model.transcribing = false
         showListening(true)
+        if model.training == nil { brain?.warm() }
         listener.start(appleOnly: model.training != nil)
     }
 
@@ -518,6 +537,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         brain = new
         new.prepare()
         model.usingPlan = config.provider == .chatgpt
+    }
+
+    /// Whether these words are a whole instant command, so listening can end after a shorter pause.
+    /// Typing is left out: people pause while dictating. Safe to call from any thread.
+    private nonisolated func isWholeRequest(_ text: String) -> Bool {
+        let (name, last) = instantContext.withLock { $0 }
+        guard let instant = Instant.parse(text, name: name, app: NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+                                          last: last, isApp: Mac.hasApp(named:)) else { return false }
+        return !instant.steps.contains { $0.tool == "type_text" }
+    }
+
+    /// Simple requests, such as "scroll down", run at once with no model. Each step still goes through the safety checks.
+    private func runInstantly(_ instant: Instant, tools: Tools) {
+        let epoch = tools.currentEpoch
+        Task { [weak self] in
+            var failure: String?
+            for step in instant.steps {
+                let result = await tools.call(step.tool, step.json, epoch: epoch)
+                if result.isError { failure = result.plainText.components(separatedBy: "\n\n").first; break }
+            }
+            await MainActor.run {
+                guard let self else { return }
+                if failure == nil { self.doneInstantly.append(instant.steps.map { Tools.describe($0.tool, $0.json) }.joined(separator: ", ")) }
+                self.doneInstantly = Array(self.doneInstantly.suffix(10))
+                self.handle(.finished(error: failure))
+            }
+        }
     }
 
     private func handle(_ event: BrainEvent) {
@@ -548,6 +594,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self, !self.model.busy else { return }
             self.brain?.update(self.model.settings)
             self.model.lines = []
+            self.doneInstantly = []; self.lastInstant = nil
         }
         model.setPreview = { [weak self] in self?.setPreview($0) }
         model.setRecognizer = { [weak self] in self?.setRecognizer($0) }
@@ -596,7 +643,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // When to listen for the wake phrase matters to nothing else.
             var unchanged = config
             (unchanged.wakeAwayMinutes, unchanged.wakePausesForCalls, unchanged.wakePausesOnBattery) = (before.wakeAwayMinutes, before.wakePausesForCalls, before.wakePausesOnBattery)
-            guard (try? JSONEncoder().encode(unchanged)) != (try? JSONEncoder().encode(before)) else { return }
+            unchanged.yoloLevel = before.yoloLevel
+            // The YOLO level changes only what asks, so the conversation goes on.
+            guard (try? JSONEncoder().encode(unchanged)) != (try? JSONEncoder().encode(before)) else {
+                if config.yoloLevel != before.yoloLevel { tools?.update(config) }
+                return
+            }
             tools?.update(config)
             brain?.update(config)            // its instructions mention some of these
             let note = "Settings changed, so this is a new conversation."
@@ -740,6 +792,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Wake phrase
 
     private func watchForWake() {
+        let name = model.name
+        instantContext.withLock { $0.0 = name }
+        wake.onPhrase = { [weak self] in self?.brain?.warm() }
+        wake.isComplete = { [weak self] in self?.isWholeRequest($0) ?? false }
+        listener.isComplete = { [weak self] in self?.isWholeRequest($0) ?? false }
         wake.onWake = { [weak self] rest in
             guard let self else { return }
             self.wake.stop()
@@ -869,6 +926,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             var config = try Config.load()   // keeps any edits made to the file since launch
             config.assistantName = name
+            instantContext.withLock { $0.0 = name }
             if name != model.name { config.wakeWord = false; config.wakePhrases = []; config.wakeAsked = false }
             try config.save()
             model.settings = config

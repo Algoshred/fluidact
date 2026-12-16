@@ -20,8 +20,26 @@ extension Policy {
     /// The assistant can change all of these without asking, so only sandboxed commands count as routine.
     public func command(_ command: String, cwd: String, fullAccess: Bool = false) -> Verdict {
         let base = baseCommand(command, cwd: cwd, fullAccess: fullAccess)
+        // At the Everything level any sandboxed command runs. Deleting, overwriting and full access still need a click.
+        if trustsAll, case .ask(let question) = base { return .allowUnasked(question) }
         guard yolo, !fullAccess, let question = base.question, !Policy.matches(Policy.destructive, command),
               let parts = Policy.simpleCommands(command), parts.allSatisfy(isRoutine) else { return base }
+        return .allowUnasked(question)
+    }
+
+    /// What the Everything level still asks about anywhere in a label: deleting, paying, and passwords and accounts.
+    static let stillAsks: Set<String> = irreversibleWords.union(sensitiveFields).union(["discard", "unshare", "wipe", "clear", "overwrite", "replace"])
+    /// Sending and posting, when the label starts with them: “Post” and “Send now” ask, “Start a post” opens an editor and doesn't.
+    static let postingVerbs: Set<String> = [
+        "send", "post", "publish", "share", "reply", "tweet", "retweet", "repost", "submit", "comment", "forward", "invite", "call",
+        "push", "merge", "install", "subscribe", "upload", "schedule",
+    ]
+
+    /// The Everything level answers a question unless the words involved put it on the lists above.
+    private func trusting(_ verdict: Verdict, _ text: String) -> Verdict {
+        let words = Policy.words(text)
+        guard trustsAll, case .ask(let question) = verdict, !words.contains(where: Policy.stillAsks.contains),
+              !(words.first.map(Policy.postingVerbs.contains) ?? false) else { return verdict }
         return .allowUnasked(question)
     }
 
@@ -178,6 +196,10 @@ extension Policy {
 
     /// `consequential` is the planner's own warning. It can add a question but never remove one.
     public func click(label: String, isTextInput: Bool = false, consequential: Bool = false, app: String) -> Verdict {
+        trusting(routineClick(label: label, isTextInput: isTextInput, consequential: consequential, app: app), label)
+    }
+
+    private func routineClick(label: String, isTextInput: Bool, consequential: Bool, app: String) -> Verdict {
         let base = baseClick(label: label, isTextInput: isTextInput, consequential: consequential, app: app)
         guard yolo else { return base }
         let readable = !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -208,9 +230,9 @@ extension Policy {
         if Policy.words(field).contains(where: Policy.sensitiveFields.contains) {
             return base.question != nil ? base : .ask("Type into “\(field.prefix(80))” in \(app)")
         }
-        // Line breaks in a multi-line field: documents take Return as a new line, and everywhere else FluidAct types
-        // Shift-Return, which adds a line in chat apps and web editors instead of sending. Single-line fields still ask.
-        if let question = base.question, !isEditor(bundleID), multiline { return .allowUnasked(question) }
+        // Line breaks: word processors take Return as a new line, and elsewhere FluidAct types Shift-Return, which adds a line
+        // in chat apps and web editors instead of sending, or spaces in a single-line field. Code editors still ask.
+        if let question = base.question, !isEditor(bundleID) { return .allowUnasked(question) }
         return base
     }
 
@@ -237,11 +259,15 @@ extension Policy {
             || ["cmd+v", "cmd+x"].contains(normal)
         let label = field.lowercased()
         // An “Email address” field is not an address bar.
-        if focusIsText, edits && Policy.words(field).contains(where: Policy.sensitiveFields.contains)
+        if focusIsText, (edits || isReturn) && Policy.words(field).contains(where: Policy.sensitiveFields.contains)
             || isReturn && label.contains("address") && !label.contains("search") {
             return base.question != nil ? base : .ask("Press \(combo) in “\(field.prefix(80))” in \(app)")
         }
         guard let question = base.question else { return base }
+        // At the Everything level, Return asks only in a message box, where it sends. In a one-line field such as
+        // Finder's Go to Folder, or outside text, it opens or confirms. Password and account fields asked above.
+        let sends = isReturn && focusIsText && multiline && !isDocument(bundleID)
+        if trustsAll, !sends, case .ask = base { return .allowUnasked(question) }
         let routine = Policy.routineKeys.contains(normal) || focusIsText && Policy.routineTextKeys.contains(normal)
             || isReturn && multiline && isDocument(bundleID)
         return routine ? .allowUnasked(question) : base
@@ -272,6 +298,9 @@ extension Policy {
 
     public func url(_ string: String) -> (Verdict, URL?) {
         let (base, url) = baseURL(string)
+        if trustsAll, let question = base.question, let url, !Policy.downloads.contains(url.pathExtension.lowercased()) {
+            return (.allowUnasked(question), url)
+        }
         guard yolo, let question = base.question, let url, isRoutine(url) else { return (base, url) }
         return (.allowUnasked(question), url)
     }

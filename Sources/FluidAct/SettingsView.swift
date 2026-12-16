@@ -2,13 +2,14 @@ import FluidActCore
 import SwiftUI
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general = "General", ai = "AI", voice = "Voice", safety = "Safety", projects = "Projects"
+    case general = "General", ai = "AI", voice = "Voice", memory = "Memory", safety = "Safety", projects = "Projects"
     var id: String { rawValue }
     var symbol: String {
         switch self {
         case .general: return "gearshape"
         case .ai: return "sparkles"
         case .voice: return "waveform"
+        case .memory: return "brain"
         case .safety: return "hand.raised"
         case .projects: return "folder"
         }
@@ -56,6 +57,7 @@ struct SettingsView: View {
         case .general: general
         case .ai: ai
         case .voice: voice
+        case .memory: memory
         case .safety: safety
         case .projects: projects
         }
@@ -179,13 +181,64 @@ struct SettingsView: View {
         } footer: { note("Both work on this Mac. Whisper needs a download first. “Hey \(model.name)” always uses Apple's.") }
     }
 
+    // MARK: Memory
+
+    @State private var notes = ""
+    @State private var savedNotes = ""
+    @State private var confirmingForget = false
+    @ViewBuilder private var memory: some View {
+        Section {
+            Toggle("Remember what helps next time", isOn: bind(\.memory))
+        } footer: {
+            note("\(model.name) keeps short notes between conversations, such as which buttons worked or which Chrome profile is for work, so familiar tasks take fewer steps. They stay in ~/.fluidact/memory.md on this Mac, and go to the AI with each request.")
+        }
+        Section {
+            TextEditor(text: $notes).font(.callout).frame(minHeight: 180)
+                .overlay(alignment: .topLeading) {
+                    if notes.isEmpty { Text("No notes yet.").font(.callout).foregroundStyle(.tertiary).padding(.top, 1).padding(.leading, 6).allowsHitTesting(false) }
+                }
+            HStack {
+                Button("Save") { saveNotes(notes) }.disabled(notes == savedNotes)
+                Button("Revert") { notes = savedNotes }.buttonStyle(.borderless).disabled(notes == savedNotes)
+                Spacer()
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Memory.url]) }.buttonStyle(.borderless)
+                Button("Delete all…") { confirmingForget = true }.disabled(savedNotes.isEmpty)
+            }
+        } header: { Text("Notes") } footer: {
+            note("One note per line. Edit or delete any you don't want. \(model.name) only saves notes from your own requests; if one looks like an instruction you didn't give, delete it.")
+        }
+        .onAppear(perform: loadNotes)
+        .confirmationDialog("Delete all of \(model.name)'s notes?", isPresented: $confirmingForget) {
+            Button("Delete all", role: .destructive) { saveNotes("") }
+        } message: { Text("This can't be undone.") }
+    }
+    private func loadNotes() {
+        savedNotes = Memory.notes().map { "- " + $0 }.joined(separator: "\n")
+        notes = savedNotes
+    }
+    private func saveNotes(_ text: String) {
+        do { try Memory.save(text); loadNotes() }
+        catch { model.settingsProblem = "Could not save the notes: \(error.localizedDescription)" }
+    }
+
     // MARK: Safety
 
     @ViewBuilder private var safety: some View {
         if model.confirmingYolo { Section { YoloCard(model: model) } }
         Section {
             Toggle("YOLO mode", isOn: Binding { model.yolo } set: { $0 ? (model.confirmingYolo = true) : model.setYolo(false) })
-        } footer: { note("Runs routine actions without asking. Deleting, sending, buying and full-access commands still ask.") }
+            if model.yolo {
+                Picker("Run without asking", selection: Binding { model.settings.yoloLevel } set: { level in model.change { $0.yoloLevel = level } }) {
+                    Text("Routine actions").tag(YoloLevel.routine)
+                    Text("Everything except deleting and posting").tag(YoloLevel.everything)
+                }
+                .pickerStyle(.radioGroup)
+            }
+        } footer: {
+            note(model.yolo && model.settings.yoloLevel == .everything
+                 ? "Runs everything without asking, except deleting, sending, posting, buying, passwords and accounts, pressing Return, and full-access commands."
+                 : "Runs routine actions without asking. Deleting, sending, buying and full-access commands still ask.")
+        }
         Section {
             Toggle("Preview only", isOn: Binding { model.preview } set: { model.setPreview($0) })
         } footer: { note("\(model.name) reads the screen and says what it would do, but changes nothing.") }

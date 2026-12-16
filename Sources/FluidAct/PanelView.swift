@@ -62,7 +62,8 @@ struct PanelView: View {
             if !model.missing.isEmpty {
                 notice("hand.raised.fill", "\(model.name) needs \(model.missing.joined(separator: " and ")) to control apps.", Theme.caution, "Allow") { Mac.requestPermissions() }
             }
-            if model.yolo { notice("bolt.fill", "YOLO mode: routine actions run without asking.", Theme.caution, "Turn off") { model.setYolo(false) } }
+            if model.yolo { notice("bolt.fill", model.settings.yoloLevel == .everything
+                ? "YOLO mode: everything runs without asking, except deleting and posting." : "YOLO mode: routine actions run without asking.", Theme.caution, "Turn off") { model.setYolo(false) } }
             if model.preview { notice("eye", "Preview only: nothing will be changed.", Theme.accent, "Turn off") { model.setPreview(false) } }
             if let status = model.whisperStatus {
                 VStack(alignment: .leading, spacing: 5) {
@@ -294,7 +295,7 @@ private struct StepsView: View {
                                 ("Clicking", "cursorarrow"), ("Typing", "keyboard"), ("Pressing", "keyboard"), ("Doing", "list.bullet"), ("Scroll", "arrow.up.arrow.down"),
                                 ("Wait", "clock"), ("Starting coding", "hammer"), ("Coding", "hammer"), ("Stop", "stop.circle"), ("Would do", "eye"),
                                 ("Checking Calendar", "calendar"), ("Checking Reminders", "checklist"), ("Adding the reminder", "checklist"),
-                                ("Adding the note", "note.text"), ("Adding", "calendar.badge.plus"), ("Looking up", "person.crop.circle"),
+                                ("Adding the note", "note.text"), ("Adding", "calendar.badge.plus"), ("Remembering", "brain"), ("Forgetting", "brain"), ("Looking up", "person.crop.circle"),
                                 ("Searching Notes", "note.text"), ("Choosing", "filemenu.and.selection"), ("Settings changed", "gearshape"),
                                 ("Approved", "checkmark.circle"), ("Declined", "xmark.circle"), ("Not approved", "xmark.circle")] where t.hasPrefix(start) { return symbol }
         return "info.circle"

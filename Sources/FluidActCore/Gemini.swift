@@ -116,6 +116,13 @@ public struct Gemini: Wire {
         return r
     }
 
+    func warm(_ config: Config) async {
+        async let connected: Void = session.connect(Gemini.base)
+        // Which model to use may need a lookup; this has it ready.
+        if let key = key() { _ = try? await model(config, key: key) }
+        await connected
+    }
+
     func request(_ config: Config, _ history: [JSON], onText: (String) -> Void) async throws -> Reply {
         guard let key = key() else { throw TurnFailure("Add your Google API key first: open Settings > AI.", undo: true) }
         let model = try await model(config, key: key)

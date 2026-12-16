@@ -16,6 +16,9 @@ public struct Policy {
     let blocked: Set<String>
     /// Routine actions run without asking; see Yolo.swift. Not read from the config here: the app sets it once the user has confirmed.
     var yolo = false
+    /// YOLO mode's higher level: everything runs without asking except deleting, sending and posting. Only counts while `yolo` is on.
+    var yoloFull = false
+    var trustsAll: Bool { yolo && yoloFull }
 
     static let alwaysBlocked: Set<String> = [
         // FluidAct itself: it must not be able to click its own Allow button.
@@ -36,6 +39,7 @@ public struct Policy {
 
     public init(config: Config) {
         roots = config.projectRoots.map(Policy.resolve)
+        yoloFull = config.yoloLevel == .everything
         blocked = Policy.alwaysBlocked.union(config.blockedApps.map { $0.lowercased() })
     }
 
